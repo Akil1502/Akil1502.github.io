@@ -29,3 +29,24 @@ export const FOCUS = 0.5
 
 // Lamp-strike keyframes (HEROES.md vocabulary)
 export const STRIKE = [0, 0.7, 0.15, 1, 0.4, 1]
+
+// SPLIT SWEEP — at "What I stand for." the shield climbs off the top of the screen (pre), slices straight down
+// through the whole page (slice) leaving a blade of light, the halves of the page part (hold) and snap back
+// together (post). The rig (3D) and CodeSection (DOM split) both run off these numbers and sweepEase.
+export const SWEEP = { pre: 0.3, slice: 0.62, hold: 0.22, post: 0.6 }
+// 0..1 blade progress (top → bottom) over the slice: starts fast (the shield is already moving), ends faster
+export const sweepEase = (k) => {
+  const t = Math.min(1, Math.max(0, k))
+  return 0.45 * t + 0.55 * t * t
+}
+// inverse of sweepEase (bisection): when does the blade reach a given fraction of the screen height
+export function sweepTimeAt(frac) {
+  let lo = 0
+  let hi = 1
+  for (let i = 0; i < 14; i++) {
+    const mid = (lo + hi) / 2
+    if (sweepEase(mid) < frac) lo = mid
+    else hi = mid
+  }
+  return (lo + hi) / 2
+}

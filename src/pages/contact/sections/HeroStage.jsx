@@ -2,13 +2,15 @@ import { useEffect, useRef } from 'react'
 import gsap from 'gsap'
 import { profile } from '../../../data/resume'
 import { isTransitioning } from '../../../transition/controller'
-import { TEAM, HERO, arriveK, arriveStart, heroProgress } from '../timeline'
+import { TEAM, HERO, arriveK, arriveStart, heroProgress, pushK, bump } from '../timeline'
 import { clamp, smoothstep } from '../../../three/scrollStore'
 
-// HERO STAGE (pinned, ~4.6 screens of scroll). Three DOM beats over one fixed 3D stage:
+// HERO STAGE (pinned, ~5 screens of scroll). Four DOM beats over one fixed 3D stage:
 //   A · OPENING   reference-style two-tone statement + glass quote card, the beacon idling off to the right
-//   B · ROLL CALL six sling-ring portals open; a HUD roll-call strip types each hero from STANDBY → PORTAL → LOCKED
-//   C · SLAM      LET'S / ASSEMBLE. slams in (blurred, oversized → sharp) with a lamp-strike on the gold line
+//   B · ROLL CALL six sling-ring portals tear open; a HUD roll-call strip types each hero STANDBY → PORTAL → LOCKED
+//   C · SLAM      the extruded 3D LET'S ASSEMBLE (ContactScene → AssembleTitle) slams into the empty slot
+//                 [data-anchor="ct-title-slot"] between the kicker and the line of copy, which fade in around it
+//   D · PUSH      the copy clears, the camera pushes through the 3D title, a gold flash as the lens crosses it
 // Every value is derived from the same `heroProgress()` the 3D director uses, so DOM and GL never drift.
 
 const STATES = ['STANDBY', 'PORTAL OPEN', 'LOCKED']
@@ -20,6 +22,8 @@ export default function HeroStage({ ready }) {
   const slamRef = useRef(null)
   const cueRef = useRef(null)
   const endCueRef = useRef(null)
+  const pushRef = useRef(null)
+  const flashRef = useRef(null)
 
   // intro: the opening lines slam in once the studio intro / page transition has cleared
   useEffect(() => {
@@ -49,13 +53,12 @@ export default function HeroStage({ ready }) {
     }
   }, [ready])
 
-  // the slam timeline (played forward when the pinned progress crosses HERO.slam, reversed fast when scrolling back)
+  // the slam timeline (played forward when the pinned progress crosses HERO.slam, reversed fast when scrolling back).
+  // The letters themselves are 3D; the DOM only brings in the kicker and the line of copy around them.
   const slamTl = useRef(null)
   useEffect(() => {
     const el = slamRef.current
     if (!el) return
-    const chars = el.querySelectorAll('.ct-slam-char')
-    const gold = el.querySelector('.ct-slam-l2')
     const kicker = el.querySelectorAll('[data-slam-fade]')
     const tl = gsap.timeline({ paused: true })
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -68,14 +71,7 @@ export default function HeroStage({ ready }) {
       }
     }
     tl.fromTo(el, { autoAlpha: 0 }, { autoAlpha: 1, duration: 0.01 }, 0)
-    tl.fromTo(
-      chars,
-      { opacity: 0, scale: 2.6, yPercent: -30, filter: 'blur(18px)' },
-      { opacity: 1, scale: 1, yPercent: 0, filter: 'blur(0px)', duration: 0.75, ease: 'back.out(2.1)', stagger: 0.045 },
-      0,
-    )
-    tl.fromTo(gold, { opacity: 0.2 }, { keyframes: { opacity: [0.2, 0.8, 0.25, 1, 0.5, 1] }, duration: 0.7, ease: 'none' }, 0.55)
-    tl.fromTo(kicker, { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: 0.6, ease: 'power3.out', stagger: 0.1 }, 0.5)
+    tl.fromTo(kicker, { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: 0.6, ease: 'power3.out', stagger: 0.12 }, 0.95)
     slamTl.current = tl
     return () => {
       tl.kill()
@@ -90,6 +86,9 @@ export default function HeroStage({ ready }) {
     const slam = slamRef.current
     const cue = cueRef.current
     const endCue = endCueRef.current
+    const push = pushRef.current
+    const flash = flashRef.current
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     if (!open || !roll || !slam) return
     const rows = Array.from(roll.querySelectorAll('.ct-roll-row'))
     const stateEls = rows.map((r) => r.querySelector('.ct-roll-state'))
@@ -143,7 +142,15 @@ export default function HeroStage({ ready }) {
           tl.timeScale(2.4).reverse()
         }
       }
-      if (endCue) endCue.style.opacity = String(smoothstep(0.86, 0.95, p))
+      // D · push: the copy clears before the lens reaches the letters; a gold flash as it passes through them
+      const u = reduced ? 0 : pushK(p)
+      if (push) {
+        const out = smoothstep(0.0, 0.16, u)
+        push.style.opacity = String(1 - out)
+        push.style.transform = `translate3d(0, ${(-40 * out).toFixed(1)}px, 0)`
+      }
+      if (flash) flash.style.opacity = (bump(u, 0.62, 0.72, 0.74, 0.86) * 0.42).toFixed(3)
+      if (endCue) endCue.style.opacity = String(smoothstep(0.9, 0.98, p))
     }
     raf = requestAnimationFrame(loop)
     return () => cancelAnimationFrame(raf)
@@ -209,33 +216,23 @@ export default function HeroStage({ ready }) {
           </span>
         </div>
 
-        {/* ---------------- C · slam ---------------- */}
+        {/* ---------------- C · slam (the letters are 3D: AssembleTitle fills the slot) ---------------- */}
         <div ref={slamRef} className="ct-slam" style={{ visibility: 'hidden', opacity: 0 }}>
-          <span className="ct-kicker ct-slam-kicker" data-slam-fade="">
-            <i className="ct-dot" aria-hidden="true" /> The team is complete
-          </span>
-          {/* a display lockup, not a heading: the hero section's one heading is the h1 above */}
-          <p className="ct-slam-title">
-            <span className="visually-hidden">Let&apos;s assemble.</span>
-            <span className="ct-slam-l1" aria-hidden="true">
-              {Array.from("LET'S").map((c, i) => (
-                <span key={i} className="ct-slam-char" style={{ '--i': i }}>
-                  {c}
-                </span>
-              ))}
+          <div ref={pushRef} className="ct-slam-push">
+            <span className="ct-kicker ct-slam-kicker" data-slam-fade="">
+              <i className="ct-dot" aria-hidden="true" /> The team is complete
             </span>
-            <span className="ct-slam-l2" aria-hidden="true">
-              {Array.from('ASSEMBLE.').map((c, i) => (
-                <span key={i} className="ct-slam-char" style={{ '--i': i + 3 }}>
-                  {c}
-                </span>
-              ))}
-            </span>
-          </p>
-          <p className="ct-slam-sub" data-slam-fade="">
-            Backend, data, front end, AI tooling, delivery, learning: every discipline, standing in one circle.
-          </p>
+            {/* a display lockup, not a heading: the hero section's one heading is the h1 above */}
+            <p className="ct-slam-title">
+              <span className="visually-hidden">Let&apos;s assemble.</span>
+              <span className="ct-title-slot" data-anchor="ct-title-slot" aria-hidden="true" />
+            </p>
+            <p className="ct-slam-sub" data-slam-fade="">
+              Backend, data, front end, AI tooling, delivery, learning: every discipline, standing in one circle.
+            </p>
+          </div>
         </div>
+        <div ref={flashRef} className="ct-flash" aria-hidden="true" style={{ opacity: 0 }} />
         <div ref={endCueRef} className="ct-cue ct-cue-end mono" aria-hidden="true" style={{ opacity: 0 }}>
           <span className="ct-cue-line" /> Open a channel
         </div>

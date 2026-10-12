@@ -10,8 +10,12 @@ import { gamma } from '../store'
 //    the crater, glowing gamma green from inside, pulsing outward; cracks only light up inside uCrackR (they spread
 //    with every SMASH), a molten gamma pool in the crater floor
 //  · instanced heaved rock shards around the rim (flat-shaded slabs, green light leaking from underneath)
-//  · shockwaves (up to 4 at once, uniform bus): the ground ripples, a ring of light runs through the cracks and every
-//    shard in its path jumps and settles — all in the vertex shader, zero CPU per frame.
+//  · shockwaves (up to 4 at once, uniform bus): the slab SHATTERS — it breaks into plates (a coarse Voronoi tiling
+//    computed per vertex) that are thrown up and tilted, the epicentre hardest, a ring of kicks racing outward; the
+//    torn seams between plates open into walls of gamma light; every shard in the path jumps and settles
+//  · fast scroll (uHeave): a swell rolls through the ground and every plate bucks on its own, the cracks surge
+//  · the cursor (uCursor, projected onto the ground): plates under it tremble and the fissures light up around it
+//  All in the shaders: the CPU only writes a handful of uniforms per frame.
 
 const SHOCKS = 4
 // Shared uniform objects: ground + shards read the same values, the scene writes them through `groundBus`.
@@ -24,8 +28,12 @@ export const groundBus = {
   uCenter: { value: new THREE.Vector2(CX, CZ) },
   uGreen: { value: new THREE.Color(COL.green) },
   uPurple: { value: new THREE.Color(COL.purpleHi) },
+  uHeave: { value: 0 },
+  uHeaveT: { value: 0 },
+  uCursor: { value: new THREE.Vector3(0, 0, 0) },
   next: 0,
 }
+const BUS_KEYS = ['uTime', 'uGlow', 'uCrackR', 'uFlare', 'uShock', 'uCenter', 'uGreen', 'uPurple', 'uHeave', 'uHeaveT', 'uCursor']
 // fire a shockwave at (x, z) in ground-group space
 export function fireShock(x, z, power = 1) {
   const s = groundBus.uShock.value[groundBus.next]
@@ -42,6 +50,9 @@ uniform vec4 uShock[${SHOCKS}];
 uniform vec2 uCenter;
 uniform vec3 uGreen;
 uniform vec3 uPurple;
+uniform float uHeave;
+uniform float uHeaveT;
+uniform vec3 uCursor;
 // travelling shockwave front: returns the ring intensity at distance d for every live shock
 float shockAt(vec2 p, float speed, float width, float decay) {
   float acc = 0.0;
@@ -55,6 +66,46 @@ float shockAt(vec2 p, float speed, float width, float decay) {
     }
   }
   return acc;
+}
+`
+
+// the coarse plates the slab breaks into (about 1.4 units across): xy = plate centre, zw = plate id
+const PLATES = /* glsl */ `
+vec2 pHash22(vec2 p) {
+  p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)));
+  return fract(sin(p) * 43758.5453);
+}
+vec4 gPlate(vec2 p) {
+  vec2 x = p * 0.72;
+  vec2 n = floor(x);
+  vec2 f = fract(x);
+  float best = 8.0;
+  vec4 res = vec4(0.0);
+  for (int j = -1; j <= 1; j++)
+  for (int i = -1; i <= 1; i++) {
+    vec2 g = vec2(float(i), float(j));
+    vec2 o = pHash22(n + g);
+    vec2 r = g + o - f;
+    float d = dot(r, r);
+    if (d < best) { best = d; res = vec4((n + g + o) / 0.72, n + g); }
+  }
+  return res;
+}
+// how hard the plate centred at c is being thrown right now (every live shock: epicentre blast + travelling ring)
+float plateKick(vec2 c, float ph) {
+  float kick = 0.0;
+  for (int i = 0; i < ${SHOCKS}; i++) {
+    vec4 s = uShock[i];
+    float age = uTime - s.z;
+    if (age > 0.0 && age < 3.0) {
+      float d = distance(c, s.xy);
+      float k = (d - age * 8.5) * 0.9;
+      float ring = exp(-k * k) * exp(-age * 1.5);
+      float epi = exp(-d * d * 0.085) * exp(-age * 2.3) * (0.72 + 0.28 * cos(age * 17.0 + ph * 6.2832)) * smoothstep(0.0, 0.05, age);
+      kick += s.w * (ring * 0.5 + epi * 1.3);
+    }
+  }
+  return kick;
 }
 `
 
@@ -93,20 +144,35 @@ function makeGroundMaterial() {
     envMapIntensity: 0.55,
   })
   mat.onBeforeCompile = (shader) => {
-    for (const k of ['uTime', 'uGlow', 'uCrackR', 'uFlare', 'uShock', 'uCenter', 'uGreen', 'uPurple']) shader.uniforms[k] = groundBus[k]
+    for (const k of BUS_KEYS) shader.uniforms[k] = groundBus[k]
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\n${COMMON}\nvarying vec3 vGPos;\nvarying float vRip;`)
+      .replace('#include <common>', `#include <common>\n${COMMON}\n${PLATES}\nvarying vec3 vGPos;\nvarying float vRip;\nvarying float vAct;`)
       .replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
         vGPos = transformed;
-        // the ground heaves as a shockwave front passes
+        // the ground ripples as a shockwave front passes
         float rip = shockAt(transformed.xz, 8.5, 1.15, 1.7);
-        transformed.y += rip * 0.32;
-        vRip = rip;`,
+        vec4 pl = gPlate(transformed.xz);
+        float ph = fract(sin(dot(pl.zw, vec2(41.3, 289.1))) * 43758.5453);
+        float ph2 = fract(sin(dot(pl.zw, vec2(12.9, 78.2))) * 43758.5453);
+        // SMASH: the slab breaks along the plate seams; each plate is thrown and tilted on its own
+        float kick = plateKick(pl.xy, ph);
+        // fast scroll: a swell rolls through and every plate bucks
+        float hv = uHeave * (0.35 + 0.65 * ph2);
+        float swell = sin(dot(pl.xy, vec2(0.33, 0.52)) - uHeaveT) * uHeave;
+        float buck = sin(uTime * (8.0 + ph * 5.0) + ph * 40.0) * hv;
+        // the cursor presses on the field: plates under it tremble
+        vec2 dcur = pl.xy - uCursor.xy;
+        float cur = uCursor.z * exp(-dot(dcur, dcur) * 0.32);
+        vec2 tdir = normalize(vec2(ph - 0.5, ph2 - 0.5) + 0.001);
+        transformed.y += rip * 0.16 + kick * (0.1 + 0.42 * ph) + swell * 0.26 + buck * 0.1 + cur * 0.045 * sin(uTime * 15.0 + ph * 30.0);
+        transformed.y += dot(transformed.xz - pl.xy, tdir) * (kick * 0.5 + hv * 0.16 + cur * 0.03);
+        vRip = rip;
+        vAct = kick + hv * 0.8 + cur * 0.25;`,
       )
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\n${COMMON}\n${VORONOI}\nvarying vec3 vGPos;\nvarying float vRip;`)
+      .replace('#include <common>', `#include <common>\n${COMMON}\n${VORONOI}\nvarying vec3 vGPos;\nvarying float vRip;\nvarying float vAct;`)
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
@@ -135,7 +201,10 @@ function makeGroundMaterial() {
           float heat = 1.55 * exp(-r * 0.2) + 0.18;
           float ring = shockAt(p, 8.5, 0.9, 1.25);
           vec3 tint = mix(uGreen, uPurple, smoothstep(6.0, 15.0, r) * 0.75);
-          float lit = crack * (spread * heat * flow * uGlow * (1.0 + uFlare * 1.6) + ring * 2.6);
+          // gamma light follows the cursor through the crack network
+          vec2 dcu = p - uCursor.xy;
+          float curGlow = uCursor.z * exp(-dot(dcu, dcu) * 0.22);
+          float lit = crack * (spread * heat * flow * uGlow * (1.0 + uFlare * 1.6 + uHeave * 1.4) + ring * 2.6 + curGlow * (1.4 + 0.4 * sin(uTime * 6.0 - length(dcu) * 4.0)));
           // molten gamma pool in the crater floor, ringed by a hexagon burned into the rock
           float pool = (1.0 - smoothstep(0.0, 0.85, r)) * (0.75 + 0.25 * sin(uTime * 2.6 + r * 4.0)) * min(1.0, uCrackR) * uGlow;
           vec2 hq = abs(dc);
@@ -148,8 +217,19 @@ function makeGroundMaterial() {
           totalEmissiveRadiance += tint * lit * 1.35 + uGreen * pool * (1.6 + uFlare * 2.0) + uGreen * vRip * 0.08;
         }`,
       )
+      .replace(
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>
+        {
+          // torn seams: where neighbouring plates were thrown apart the stretched faces stand steep, and gamma light
+          // floods out of the gap
+          vec3 wn = normalize((vec4(normal, 0.0) * viewMatrix).xyz);
+          float steep = 1.0 - smoothstep(0.3, 0.75, abs(wn.y));
+          totalEmissiveRadiance += uGreen * steep * min(vAct, 1.8) * 2.2 * (0.6 + 0.4 * uGlow);
+        }`,
+      )
   }
-  mat.customProgramCacheKey = () => 'gamma-ground-v1'
+  mat.customProgramCacheKey = () => 'gamma-ground-v2'
   return mat
 }
 
@@ -162,7 +242,7 @@ function makeShardMaterial() {
     envMapIntensity: 0.7,
   })
   mat.onBeforeCompile = (shader) => {
-    for (const k of ['uTime', 'uGlow', 'uCrackR', 'uFlare', 'uShock', 'uCenter', 'uGreen', 'uPurple']) shader.uniforms[k] = groundBus[k]
+    for (const k of BUS_KEYS) shader.uniforms[k] = groundBus[k]
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>\n${COMMON}\nattribute float aHeat;\nattribute float aSeed;\nvarying float vLocalY;\nvarying float vHeat;\nvarying float vLift;\nvarying float vR;`)
       .replace(
@@ -180,6 +260,11 @@ function makeShardMaterial() {
         mvPosition.y += lift * (0.55 + 0.5 * aSeed) + lift * (transformed.x * 0.9 - transformed.z * 0.5) * (aSeed - 0.5);
         // idle: plates near the crater tremble faintly in the gamma field
         mvPosition.y += sin(uTime * 9.0 + aSeed * 40.0) * 0.006 * aHeat * uGlow;
+        // fast scroll: the heaved plates rattle and hop; the cursor makes the ones under it chatter
+        mvPosition.y += uHeave * (0.06 + 0.22 * aSeed) * abs(sin(uTime * (8.0 + aSeed * 5.0) + aSeed * 50.0));
+        vec2 dcs = ic - uCursor.xy;
+        mvPosition.y += uCursor.z * exp(-dot(dcs, dcs) * 0.35) * 0.05 * abs(sin(uTime * 17.0 + aSeed * 30.0));
+        vLift += uHeave * 0.35;
         mvPosition = modelViewMatrix * mvPosition;
         gl_Position = projectionMatrix * mvPosition;
         vLocalY = position.y;
@@ -201,7 +286,7 @@ function makeShardMaterial() {
         }`,
       )
   }
-  mat.customProgramCacheKey = () => 'gamma-shard-v1'
+  mat.customProgramCacheKey = () => 'gamma-shard-v2'
   return mat
 }
 
@@ -233,11 +318,15 @@ export default function GammaGround({ tier }) {
   const groundMat = useMemo(makeGroundMaterial, [])
   const shardMat = useMemo(makeShardMaterial, [])
   const shards = useRef()
-  // the uniform bus is module-level: start every visit with unbroken ground and no live shocks
-  useLayoutEffect(() => {
+  // the uniform bus is module-level: start every visit with unbroken ground and no live shocks (a passive effect, so
+  // a Suspense re-show of the scene, which re-runs layout effects, never wipes shocks that are still running)
+  useEffect(() => {
     groundBus.uCrackR.value = 0
     groundBus.uFlare.value = 0
     groundBus.uShock.value.forEach((v) => v.set(0, 0, -100, 0))
+    groundBus.uHeave.value = 0
+    groundBus.uHeaveT.value = 0
+    groundBus.uCursor.value.set(0, 0, 0)
   }, [])
 
   const groundGeo = useMemo(() => {

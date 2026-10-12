@@ -19,6 +19,7 @@ const vert = /* glsl */ `
 const kaleidoFrag = /* glsl */ `
   uniform float uTime;
   uniform float uScroll;
+  uniform float uVel;
   uniform float uIntensity;
   uniform float uAspect;
   uniform float uSegments;
@@ -33,12 +34,13 @@ const kaleidoFrag = /* glsl */ `
     vec2 p = (vUv - 0.5) * vec2(uAspect, 1.0) * 2.0;
     p = rot2(uTime * 0.015 + uScroll * 0.9) * p;
     float r = length(p);
-    float a = atan(p.y, p.x);
+    // scroll speed swirls the fold (inner rings turn further than outer ones)
+    float a = atan(p.y, p.x) + uVel * 1.4 / (0.35 + r);
     float seg = TAU / uSegments;
     a = mod(a, seg);
     a = abs(a - seg * 0.5);
     // log-polar: rings of "buildings" receding into the centre forever
-    float lr = log(r + 0.0001) * 1.6 - uTime * 0.06 - uScroll * 2.2;
+    float lr = log(r + 0.0001) * 1.6 - uTime * 0.06 - uScroll * 2.2 - uVel * 0.6;
     vec2 g = vec2(lr * 3.0, a * 10.0);
     vec2 cell = floor(g);
     vec2 f = fract(g);
@@ -52,7 +54,7 @@ const kaleidoFrag = /* glsl */ `
     // fold seams glow faintly
     col += uA * (1.0 - smoothstep(0.0, 0.01, a)) * 0.15;
     float fade = smoothstep(0.15, 0.9, r) * smoothstep(2.2, 0.9, r);
-    gl_FragColor = vec4(col * fade * uIntensity, 1.0);
+    gl_FragColor = vec4(col * fade * uIntensity * (1.0 + abs(uVel) * 1.5), 1.0);
   }
 `
 
@@ -98,6 +100,7 @@ export function MirrorDimension({ tier = 'high', aspect = 1.6, intensity = 0.5, 
         uniforms: {
           uTime: { value: 0 },
           uScroll: { value: 0 },
+          uVel: { value: 0 },
           uIntensity: { value: intensity },
           uAspect: { value: aspect },
           uSegments: { value: tier === 'high' ? 8 : 6 },
@@ -110,9 +113,12 @@ export function MirrorDimension({ tier = 'high', aspect = 1.6, intensity = 0.5, 
   )
   useLayoutEffect(() => () => mat.dispose(), [mat])
   const ref = useRef()
-  useFrame((state) => {
-    mat.uniforms.uTime.value = state.clock.elapsedTime
-    mat.uniforms.uScroll.value += ((scroll.progress || 0) - mat.uniforms.uScroll.value) * 0.08
+  useFrame((state, dt) => {
+    const u = mat.uniforms
+    u.uTime.value = state.clock.elapsedTime
+    u.uScroll.value += ((scroll.progress || 0) - u.uScroll.value) * 0.08
+    const v = Math.max(-1, Math.min(1, (scroll.velocity || 0) / 70))
+    u.uVel.value += (v - u.uVel.value) * (1 - Math.pow(0.05, Math.min(dt, 0.05)))
   })
   return (
     <mesh ref={ref} material={mat} frustumCulled={false} renderOrder={-2} {...props}>

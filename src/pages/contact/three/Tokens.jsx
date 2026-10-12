@@ -2,6 +2,7 @@ import { useLayoutEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { useFrame } from '@react-three/fiber'
 import { RoundedBox } from '@react-three/drei'
+import { useDispose } from './useDispose'
 
 // The six team tokens: small, original, procedural homages (no logos). Each fits a ~1.0 world-unit circle,
 // centred on the origin and facing +z, so the director can scale it to any slot. Every model owns its idle motion
@@ -44,6 +45,7 @@ export function ReactorToken({ live, low }) {
     s.closePath()
     return new THREE.ExtrudeGeometry(s, { depth: 0.04, bevelEnabled: true, bevelThickness: 0.012, bevelSize: 0.012, bevelSegments: 2 })
   }, [])
+  useDispose(tri)
   useFrame((state) => {
     const t = state.clock.elapsedTime
     const l = live.current
@@ -126,6 +128,7 @@ export function ShieldToken({ live, low }) {
     }),
     [seg],
   )
+  useDispose(geo)
   const starMat = useRef()
   const rimMat = useRef()
   useFrame((state) => {
@@ -180,6 +183,7 @@ export function HammerToken({ live, low }) {
     knot.scale(1, 1, 0.25)
     return { wrap, knot }
   }, [low])
+  useDispose(geo)
   useFrame((state) => {
     const t = state.clock.elapsedTime
     const l = live.current
@@ -242,6 +246,7 @@ export function HourglassToken({ live, low }) {
     bot.closePath()
     return new THREE.ExtrudeGeometry([top, bot], { depth: 0.05, bevelEnabled: true, bevelThickness: 0.018, bevelSize: 0.014, bevelSegments: 3 })
   }, [])
+  useDispose(geo)
   useFrame((state) => {
     const t = state.clock.elapsedTime
     const l = live.current
@@ -335,6 +340,7 @@ export function GammaToken({ live, low }) {
     for (const c of C) cracks.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(c.map(([x, y]) => new THREE.Vector3(x, y, 0.03)), false, 'catmullrom', 0.1), 24, 0.007, 4, false))
     return { frame, plate, glyph, cracks }
   }, [low])
+  useDispose(geo)
   useFrame((state) => {
     const t = state.clock.elapsedTime
     const l = live.current
@@ -424,6 +430,7 @@ export function MandalaToken({ live, low }) {
       }),
     [],
   )
+  useDispose(mat)
   const gemMat = useRef()
   const frame = useRef()
   useFrame((state) => {

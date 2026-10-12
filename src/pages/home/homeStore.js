@@ -9,7 +9,9 @@ export const home = {
   pin: [0, 0, 0, 0, 0, 0], // per-beat progress through the sticky (pinned) part, 0..1
   portrait: false,
   // values written by the scene, read by the DOM
-  reveal: 0, // 0..1 how much of the armour is formed
+  reveal: 0, // 0..1 suit integrity (under-suit grown + plates locked)
+  locked: 0, // SUIT-UP GANTRY: plates locked so far
+  plates: 0, // … out of
   charge: 0, // repulsor charge 0..1
   eyes: 0, // eye power 0..1
   flash: 0, // impact flash 0..1 (DOM overlay)
@@ -25,6 +27,7 @@ export function resetHome() {
   home.b = 0
   home.pin.fill(0)
   home.reveal = 0
+  home.locked = 0
   home.charge = 0
   home.eyes = 0
   home.flash = 0

@@ -9,13 +9,15 @@ import { useReveal } from '../../hooks/useReveal'
 import { profile } from '../../data/resume'
 import { STONES, CORE_COUNT, AI_COUNT, CONCEPTS, AI_NOTE, runePath, ROMAN, pad2 } from './runes'
 import { storm, callStrike, setFeature, setHover, onFeature, resetStorm } from './stormBus'
+import HeroSplit from './HeroSplit'
 import './skills.css'
 
 gsap.registerPlugin(ScrollTrigger)
 
 // SKILLS — THOR. The DOM is the source of truth for every skill (10 core, 3 AI tools with the AI note, 5 concepts);
-// the storm in SkillsScene is its twin. Beats: the storm (hero) -> the core runes -> the summoning (AI) -> the laws
-// of the forge (concepts) -> worthy (finale slam) -> next mission.
+// the storm in SkillsScene is its twin. Beats: the storm (hero, a pinned run that ends with a bolt splitting the page
+// in half, see HeroSplit) -> the core runes (levitating spiral) -> the summoning (AI) -> the laws of the forge
+// (concepts) -> worthy (finale slam) -> next mission.
 //
 // LIGHTNING STRIKE (signature): every rune card that scrolls in, or is hovered / clicked, queues a strike from the
 // hammer to its runestone (stormBus.callStrike). When the bolt lands the scene calls storm.flash(power): the DOM
@@ -187,7 +189,6 @@ export default function SkillsPage({ ready = true }) {
   const headCallout = useRef(null)
   const gripCallout = useRef(null)
   const chargeVal = useRef(null)
-  const heroRef = useReveal({ selector: '[data-reveal]', y: 26, stagger: 0.1, start: 'top 90%', delay: 0.35 })
   const coreHead = useReveal({ selector: '[data-reveal]', y: 24, stagger: 0.1, start: 'top 80%' })
   const aiHead = useReveal({ selector: '[data-reveal]', y: 24, stagger: 0.1, start: 'top 78%' })
   const lawsHead = useReveal({ selector: '[data-reveal]', y: 24, stagger: 0.1, start: 'top 80%' })
@@ -320,7 +321,8 @@ export default function SkillsPage({ ready = true }) {
     const loop = () => {
       raf = requestAnimationFrame(loop)
       const s = storm.screen
-      const vis = s && s.ok ? Math.max(0, Math.min(1, (1.05 - (s.stage ?? 0)) / 0.3)) : 0
+      // shown at rest in the hero; they let go of the hammer as it spins up and are gone once the page splits
+      const vis = s && s.ok ? Math.max(0, Math.min(1, (1.05 - (s.stage ?? 0)) / 0.3)) * Math.max(0, 1 - storm.heroP / 0.32) : 0
       const o = vis.toFixed(3)
       // write only on change: past the hero this loop idles without touching the DOM
       if (o !== lastVis) {
@@ -344,53 +346,8 @@ export default function SkillsPage({ ready = true }) {
     <div ref={root} className="page page-skills">
       <div ref={flash} className="sk-flash" aria-hidden="true" />
 
-      {/* ============ I · THE STORM ============ */}
-      <section ref={heroRef} className="section sk-hero" data-section="skills-hero">
-        <div className="sk-hero-copy">
-          <p className="sk-eyebrow" data-reveal>
-            <span className="sk-eyebrow-dot" /> 03 · Skills — God of Thunder
-          </p>
-          <p className="sk-kicker hero-title" data-lamp>
-            <span>I</span> The Storm
-          </p>
-          <SplitText key={ready ? 'live' : 'wait'} as="h1" className="statement sk-statement" lines={['Forged in ', <span className="hl">production.</span>]} start="top 95%" />
-          <p className="sk-lede" data-reveal>
-            Ten core technologies, three AI tools and five principles: the working kit of a {profile.title.toLowerCase()} shipping across 5 live enterprise portals.
-          </p>
-          <ul className="sk-tally" data-reveal aria-label="Skill counts">
-            <li>
-              <b>{pad2(CORE_COUNT)}</b>
-              <span>Core runes</span>
-            </li>
-            <li>
-              <b>{pad2(AI_COUNT)}</b>
-              <span>AI tools</span>
-            </li>
-            <li>
-              <b>{pad2(CONCEPTS.length)}</b>
-              <span>Principles</span>
-            </li>
-          </ul>
-          <p className="sk-hint" data-reveal>
-            <BoltMark />
-            <span>
-              <span className="sk-hint-fine">Click</span>
-              <span className="sk-hint-touch">Tap</span> the open sky to call the lightning
-            </span>
-          </p>
-        </div>
-
-        <figure className="quote-card sk-quote" data-reveal>
-          <blockquote>“A tool is only worthy once it ships. These are the ones I reach for, every day.”</blockquote>
-          <cite>
-            {profile.name} <b>Storm log · 03</b>
-          </cite>
-        </figure>
-
-        <div className="sk-scroll" aria-hidden="true">
-          <span className="sk-scroll-line" /> Raise the hammer
-        </div>
-      </section>
+      {/* ============ I · THE STORM (pinned run: spin-up -> the page-splitting bolt) ============ */}
+      <HeroSplit ready={ready} flashRef={flash} />
 
       {/* hammer-tracking HUD callouts (decorative) */}
       <div className="sk-callouts" aria-hidden="true">

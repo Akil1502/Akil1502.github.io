@@ -31,6 +31,7 @@ const gridFrag = /* glsl */ `
   uniform vec3 uPulse;
   uniform float uFlash;
   uniform vec2 uCenter;
+  uniform float uTravel;
   varying vec3 vW;
   float gridLine(vec2 p, float s, float w) {
     vec2 q = p / s;
@@ -41,13 +42,19 @@ const gridFrag = /* glsl */ `
     vec2 p = vW.xz;
     float d = length((p - uCenter) * vec2(0.8, 1.0));
     float fade = exp(-d * 0.13) * smoothstep(-30.0, -7.0, p.y) * smoothstep(5.5, -0.5, p.y);
-    float minor = gridLine(p, 0.6, 1.0);
-    float major = gridLine(p, 3.0, 1.4);
+    // the grid rolls toward the camera with the vault travel (scroll), the fades stay put in world space
+    vec2 g = vec2(p.x, p.y + uTravel);
+    float minor = gridLine(g, 0.6, 1.0);
+    float major = gridLine(g, 3.0, 1.4);
     float lines = minor * 0.045 + major * 0.2;
-    float sweep = exp(-pow((p.x - uSweep) * 3.6, 2.0));
-    float roll = exp(-pow((p.y - (mod(uTime * 2.6, 36.0) - 30.0)) * 1.1, 2.0));
+    // squares written as x*x: pow() of a negative base is undefined in GLSL (NaN on some GPUs)
+    float sw = (p.x - uSweep) * 3.6;
+    float sweep = exp(-sw * sw);
+    float rl = (p.y - (mod(uTime * 2.6, 36.0) - 30.0)) * 1.1;
+    float roll = exp(-rl * rl);
     float r = length(p - uPulse.xy);
-    float ring = uPulse.z < 0.0 ? 0.0 : exp(-pow((r - uPulse.z * 7.5) * 2.2, 2.0)) * exp(-uPulse.z * 1.3);
+    float rd = (r - uPulse.z * 7.5) * 2.2;
+    float ring = uPulse.z < 0.0 ? 0.0 : exp(-rd * rd) * exp(-uPulse.z * 1.3);
     vec3 col = uColor * (
       lines * (0.55 + uFlash * 1.8) * fade * uFocus
       + sweep * (0.07 + major * 0.75 + minor * 0.3) * fade
@@ -137,6 +144,7 @@ export default function TripwireFloor({ tier = 'high' }) {
           uPulse: { value: new THREE.Vector3(0, 0, -1) },
           uFlash: { value: 0 },
           uCenter: { value: new THREE.Vector2(0, -2) },
+          uTravel: { value: 0 },
         },
       }),
     [],
@@ -173,6 +181,7 @@ export default function TripwireFloor({ tier = 'high' }) {
     u.uTime.value = t
     u.uFocus.value = 0.55 + 0.45 * stage.focus
     u.uSweep.value = ((t * 2.1) % 34) - 17
+    u.uTravel.value = stage.travel % 300
     u.uCenter.value.set(stage.x * 0.6, stage.z - 2)
     // shockwave ring from the latest impact, centred under where the emblem stood at that instant
     const pf = pulseFrom.current
@@ -222,7 +231,10 @@ export default function TripwireFloor({ tier = 'high' }) {
             envMapIntensity={0.35}
           />
         ) : (
-          <meshStandardMaterial color={'#08060a'} metalness={0.55} roughness={0.42} envMapIntensity={0.04} />
+          // Phong, not Standard: a Standard material always reflects scene.environment at scene.environmentIntensity
+          // (its envMapIntensity only applies to its own envMap), which turned this floor studio-grey on medium/low.
+          // Phong ignores scene.environment and still takes the red key + baton lights as glossy highlights.
+          <meshPhongMaterial color={'#07050a'} specular={'#3a0d16'} shininess={46} />
         )}
       </mesh>
       <mesh ref={grid} material={gridMat} rotation={[-Math.PI / 2, 0, 0]} position={[0, stage.floorY + 0.006, -14]} renderOrder={1}>

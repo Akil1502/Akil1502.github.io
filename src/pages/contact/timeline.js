@@ -23,15 +23,19 @@ export const TEAM = [
 
 // Pinned hero stage, as fractions of its own pinned scroll distance.
 export const HERO = {
-  arriveStart: 0.13, // first portal opens
-  arriveStep: 0.07, // one hero every 7 %
-  arriveLen: 0.095, // flight time of one hero (portal → slot)
-  ignite: 0.62, // all six locked → beacon ignites (lamp strike + impact)
-  tilt0: 0.6,
-  tilt1: 0.78, // formation lies down into the "circle" shot
-  slam: 0.67, // LET'S ASSEMBLE slams in
-  orbit0: 0.7, // the 360° orbit begins
+  arriveStart: 0.12, // first portal tears open
+  arriveStep: 0.066, // one hero every 6.6 %
+  arriveLen: 0.11, // flight time of one hero (portal → past the camera → slot)
+  ignite: 0.6, // all six locked → beacon ignites (lamp strike + impact)
+  tilt0: 0.58,
+  tilt1: 0.74, // formation lies down into the "circle" shot
+  slam: 0.635, // the 3D LET'S ASSEMBLE letters slam in from behind the camera
+  orbit0: 0.66, // the 360° orbit begins
+  push0: 0.8, // the camera starts pushing through the title…
+  push1: 1, // …and is through it when the pin releases
 }
+// 0..1 through the camera push (title re-centres, rushes at the lens, parts around it)
+export const pushK = (p) => smoothstep(HERO.push0, HERO.push1, p)
 export const arriveStart = (i) => HERO.arriveStart + i * HERO.arriveStep
 export const arriveK = (p, i) => clamp((p - arriveStart(i)) / HERO.arriveLen, 0, 1)
 export const landedCount = (p) => {

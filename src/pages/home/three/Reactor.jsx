@@ -134,6 +134,19 @@ export default function Reactor({ dir, tier = 'high' }) {
     const hud = dir.reactorHud || 0
     hudA.current?.setOpacity((0.06 + hud * 0.3 + c * 0.4) * (0.3 + hud * 0.7))
     hudB.current?.setOpacity((0.04 + hud * 0.2 + c * 0.3) * (0.3 + hud * 0.7))
+    // gimbal: centre stage the two scale rings tumble round the core in 3D, faster as the charge builds, and snap flat
+    // (aligned, locked) in the instant before the discharge
+    const gim = hud * (0.4 + 0.6 * c) * (1 - Math.min(1, Math.max(0, (c - 0.9) / 0.08)))
+    const ga = hudA.current?.group
+    if (ga) {
+      ga.rotation.x = Math.sin(t * (0.9 + c)) * 0.62 * gim
+      ga.rotation.y = Math.cos(t * (0.7 + c * 0.8)) * 0.5 * gim
+    }
+    const gb = hudB.current?.group
+    if (gb) {
+      gb.rotation.x = Math.cos(t * (0.6 + c * 0.9)) * 0.55 * gim
+      gb.rotation.y = -Math.sin(t * (0.8 + c)) * 0.7 * gim
+    }
     // arcs flicker in only when charged
     arcClock.current += dt
     const arcOn = c > 0.35 ? (c - 0.35) / 0.65 : 0

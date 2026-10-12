@@ -3,12 +3,14 @@ import * as THREE from 'three'
 import { useFrame, useThree } from '@react-three/fiber'
 import { scroll } from '../../three/scrollStore'
 import GlowPlane from '../../three/primitives/GlowPlane'
-import { gamma } from './store'
-import { COL, CX, CZ, GROUND_Y, clamp01, smooth } from './three/gammaConst'
+import { gamma, REDUCED } from './store'
+import { COL, CX, CZ, GROUND_Y, clamp01, smooth, groundHeight, rng } from './three/gammaConst'
 import GammaGround, { groundBus, fireShock } from './three/GammaGround'
 import Debris from './three/Debris'
 import SmashFX from './three/SmashFX'
 import GammaHaze from './three/GammaHaze'
+import Ejecta from './three/Ejecta'
+import { spawnEjecta } from './three/ejectaSim'
 import Machines from './three/machines/Machines'
 
 // PROJECTS — HULK. The stage is a cracked, gamma-irradiated impact crater seen from a low crane camera.
@@ -19,7 +21,12 @@ import Machines from './three/machines/Machines'
 //   projects-lineup  the camera levels out and the ground sinks into a band under the five project cards; every
 //                    card that smashes down sends a shockwave through the ground under it
 //   projects-outro   crane up to a wide shot of the whole crater, every crack lit
-// SMASH requests come from the DOM through gamma.smashes (screen point → projected onto the ground here).
+// SMASH requests come from the DOM through gamma.smashes (screen point → projected onto the ground here). Every smash
+// also throws EJECTA (three/ejectaSim.js): rock chunks and dust fly at the camera and burst through the plane of the
+// text (the near half is drawn by the overlay canvas above the DOM), and blasts the floating debris outward.
+// Scroll velocity → HEAVE: the ground swells and bucks, the cracks surge, the debris rattles, and past a threshold
+// the crater spits geysers of rock. The cursor is projected onto the ground (crack light follows it) and is a 3D
+// ray that shoves the floating debris.
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z)
 // camera presets: offset from the rig home (0, 0, 10) and the look-at point (desktop / portrait)
@@ -105,7 +112,19 @@ export default function ProjectsScene({ tier }) {
     // the camera hand-off objects written into the shared scroll store (mutated in place, never re-allocated)
     camOffset: { x: 0, y: 0, z: 0 },
     camLook: { x: 0, y: 0, z: 0 },
+    // fast-scroll heave (0..1) and when the crater last spat a geyser
+    heave: 0,
+    lastGeyser: 0,
+    lastAimed: 0,
+    // cursor: a ray in ground-group space (read by Debris) and how present it is (0..1)
+    ray: { ox: 0, oy: 0, oz: 0, dx: 0, dy: 0, dz: -1, on: 0 },
+    cursorK: 0,
+    // debris blasts queued by smashes this frame (ground-group space)
+    blasts: { n: 0, list: Array.from({ length: 6 }, () => ({ x: 0, z: 0, r: 4, power: 0 })) },
   }).current
+  const finePointer = useMemo(() => typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: fine)').matches, [])
+  const reduced = useMemo(() => REDUCED(), [])
+  const geyserRng = useMemo(() => rng(515), [])
   const tmp = useMemo(
     () => ({ ray: new THREE.Raycaster(), ndc: new THREE.Vector2(), plane: new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hit: new THREE.Vector3(), a: new THREE.Vector3(), b: new THREE.Vector3() }),
     [],
@@ -132,6 +151,8 @@ export default function ProjectsScene({ tier }) {
     () => () => {
       scroll.camOffset = { x: 0, y: 0, z: 0 }
       scroll.camLook = { x: 0, y: 0, z: 0 }
+      groundBus.uHeave.value = 0
+      groundBus.uCursor.value.set(0, 0, 0)
       columnMat.dispose()
       columnGeo.dispose()
     },
@@ -195,16 +216,62 @@ export default function ProjectsScene({ tier }) {
     // gamma column: rises out of the crater while the field charges (beat A → B), recedes after the breach
     const colK = smooth(0.18, 0.46, hp) * (1 - smooth(0.56, 0.8, hp)) * (1 - wl) + wo * 0.35 * (1 - wn)
     columnMat.uniforms.uTime.value = t
-    columnMat.uniforms.uK.value = colK * (0.8 + 0.2 * Math.sin(t * 9)) + groundBus.uFlare.value * 0.5
+    columnMat.uniforms.uK.value = colK * (0.8 + 0.2 * Math.sin(t * 9)) + groundBus.uFlare.value * 0.5 * (1 - lineupOnly)
     if (column.current) {
       column.current.visible = columnMat.uniforms.uK.value > 0.003
       column.current.scale.set(0.8 + colK * 0.5, 0.3 + colK * 0.9, 0.8 + colK * 0.5)
     }
 
+    const gyNow = groundGroup.current ? groundGroup.current.position.y : GROUND_Y
+
+    // ---------------------------------------------------------------- HEAVE (fast scroll)
+    const speed = reduced ? 0 : Math.abs(scroll.velocity || 0)
+    const heaveTarget = gamma.live ? smooth(14, 80, speed) : 0
+    // quick to rise, slow to settle
+    field.heave += (heaveTarget - field.heave) * (1 - Math.pow(heaveTarget > field.heave ? 0.002 : 0.12, dt))
+    const heave = field.heave
+    groundBus.uHeave.value = heave
+    groundBus.uHeaveT.value += dt * (1.2 + 6 * heave) * (scroll.velocity < 0 ? -1 : 1)
+    // the field flares with the heave (cracks, haze and crater light all read uFlare)
+    if (heave > 0.05) groundBus.uFlare.value = Math.max(groundBus.uFlare.value, heave * 0.55)
+    if (heave > 0.5 && t - field.lastGeyser > 0.5 - 0.25 * heave) {
+      // the crater spits rock while the ground heaves
+      field.lastGeyser = t
+      const a = geyserRng() * Math.PI * 2
+      const r = 0.8 + geyserRng() * 5
+      const gx = CX + Math.cos(a) * r
+      const gz = CZ + Math.sin(a) * r * 0.8
+      const aimed = heave > 0.8 && t - field.lastAimed > 1.1
+      if (aimed) field.lastAimed = t
+      spawnEjecta({ x: gx, y: gyNow + groundHeight(gx, gz), z: gz, power: 0.3 + 0.3 * heave, toCam: aimed ? 1 : 0, lob: 2, ring: 5 })
+    }
+
+    // ---------------------------------------------------------------- cursor: a ray from the lens, projected onto the ground
+    {
+      tmp.ndc.set(scroll.mouse.x, scroll.mouse.y)
+      tmp.ray.setFromCamera(tmp.ndc, camera)
+      const o = tmp.ray.ray.origin
+      const d = tmp.ray.ray.direction
+      const r = field.ray
+      r.ox = o.x
+      r.oy = o.y - gyNow
+      r.oz = o.z
+      r.dx = d.x
+      r.dy = d.y
+      r.dz = d.z
+      tmp.plane.constant = -gyNow
+      const hit = tmp.ray.ray.intersectPlane(tmp.plane, tmp.hit)
+      const want = finePointer && !reduced && gamma.live && hit && tmp.hit.z > -22 && tmp.hit.z < 4 ? 1 : 0
+      field.cursorK += (want - field.cursorK) * (1 - Math.pow(0.02, dt))
+      r.on = finePointer && !reduced ? 1 : 0
+      if (hit) groundBus.uCursor.value.set(tmp.hit.x, tmp.hit.z, field.cursorK)
+      else groundBus.uCursor.value.z = field.cursorK
+    }
+
     // ---------------------------------------------------------------- SMASH requests from the DOM
     while (gamma.smashes.length) {
       const s = gamma.smashes.shift()
-      const gy = groundGroup.current ? groundGroup.current.position.y : GROUND_Y
+      const gy = gyNow
       let x = CX
       let z = CZ
       if (s.sx != null && s.sy != null) {
@@ -228,6 +295,31 @@ export default function ProjectsScene({ tier }) {
       field.flashAt = t
       field.flashPower = s.power * (s.big ? 1.6 : 1)
       field.flashPos.set(x, gy + 1.2, z)
+      // the floating debris is blasted out of the way
+      const bl = field.blasts
+      if (!reduced && bl.n < bl.list.length) {
+        const b = bl.list[bl.n++]
+        b.x = x
+        b.z = z
+        b.r = s.big ? 6 : 3.6
+        b.power = s.power * (s.big ? 1.4 : 1)
+      }
+      // EJECTA: chunks of the slab fly at the camera, through the plane of the text
+      if (!reduced) {
+        const p = s.power
+        spawnEjecta({
+          x,
+          y: gy + groundHeight(x, z) + 0.05,
+          z,
+          power: p,
+          toCam: Math.round(5 + p * 10 + (s.big ? 7 : 0)),
+          lob: Math.round(3 + p * 6 + (s.big ? 5 : 0)),
+          lens: !!s.lens,
+          ring: s.big ? 26 : 14,
+          blast: s.big ? 16 : 0,
+          flash: s.big ? 1 : 0.5 * p,
+        })
+      }
     }
 
     // ---------------------------------------------------------------- lights
@@ -258,6 +350,7 @@ export default function ProjectsScene({ tier }) {
         <GlowPlane color={COL.purple} intensity={0.45} size={[46, 18]} position={[CX - 2, 6, CZ - 12]} softness={1.4} />
       </group>
       <Machines tier={tier} />
+      <Ejecta tier={tier} />
       <pointLight ref={craterLight} color={COL.green} intensity={30} distance={16} decay={1.6} position={[CX, GROUND_Y + 1.2, CZ]} />
       <pointLight ref={rimLight} color={COL.purpleHi} intensity={70} distance={26} decay={1.6} position={[CX - 3, GROUND_Y + 5, CZ - 7]} />
       <pointLight ref={smashLight} color={COL.lime} intensity={0} distance={14} decay={1.7} position={[CX, GROUND_Y + 1, CZ]} />

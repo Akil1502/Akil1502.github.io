@@ -12,7 +12,7 @@ import { useFrame, useThree } from '@react-three/fiber'
 const v = new THREE.Vector3()
 
 export function useScreenAnchor(selector, dist = 10) {
-  const ref = useRef({ ok: false, x: 0, y: 0, z: 0, w: 1, h: 1, inView: 0 })
+  const ref = useRef({ ok: false, x: 0, y: 0, z: 0, w: 1, h: 1, pw: 1, ph: 1, perPx: 0.01, inView: 0 })
   const el = useRef(null)
   const { camera, size } = useThree()
   useFrame(() => {
@@ -37,6 +37,9 @@ export function useScreenAnchor(selector, dist = 10) {
     out.z = v.z
     out.w = (r.width / W) * 2 * tw
     out.h = (r.height / H) * 2 * th
+    out.pw = r.width
+    out.ph = r.height
+    out.perPx = (2 * th) / H // world units per CSS px on that plane
     out.ok = r.bottom > -H && r.top < H * 2
     const vis = Math.min(r.bottom, H) - Math.max(r.top, 0)
     out.inView = Math.max(0, Math.min(1, vis / Math.max(1, Math.min(r.height, H))))

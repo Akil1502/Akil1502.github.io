@@ -10,7 +10,12 @@ import { scroll } from '../../three/scrollStore'
    xp.impact     number   stamp of the latest IMPACT (floor shockwave + tripwire flash)              DOM → 3D
    xp.land       number[] per mission file: stamp it landed (rail node shockwave), 0 = not yet        DOM → 3D
    xp.hover      number   hovered mission file index, -1 = none (batons over-charge)                  DOM → 3D
-   xp.decrypting number   count of decrypts running right now (sustains a low crackle)                DOM → 3D */
+   xp.decrypting number   count of decrypts running right now (sustains a low crackle)                DOM → 3D
+   xp.holo       number[] per hologram (0 dossier sheet, 1 file 01, 2 file 02): stamp it MATERIALISED     DOM → 3D
+   xp.holoHover  number   hovered hologram index, -1 = none (projector beam re-reads the file)          DOM → 3D
+   xp.burst      number   stamp of the latest LASER GATE burst (a gate blasts past the camera, over    DOM → 3D
+                          the copy, with a red light flood); xp.burstPower 0..1
+   xp.zap        number   stamp of the latest cursor DISCHARGE (click / tap): batons fire at the point 3D → 3D */
 
 export const STRIKE_KEYS = [0, 0.7, 0.15, 1, 0.4, 1] // shared lamp-strike flicker
 export const STRIKE_DURATION = 0.7
@@ -19,7 +24,21 @@ export const nowSec = () => performance.now() / 1000
 
 export function initXp(reset = false) {
   if (!scroll.xp || reset) {
-    scroll.xp = { intro: 0, arc: 0, arcPower: 0, arcSeed: 0, impact: 0, land: [0, 0], hover: -1, decrypting: 0 }
+    scroll.xp = {
+      intro: 0,
+      arc: 0,
+      arcPower: 0,
+      arcSeed: 0,
+      impact: 0,
+      land: [0, 0],
+      hover: -1,
+      decrypting: 0,
+      holo: [0, 0, 0],
+      holoHover: -1,
+      burst: 0,
+      burstPower: 0,
+      zap: 0,
+    }
   }
   return scroll.xp
 }
@@ -52,6 +71,19 @@ export function impact(v = 0.45) {
   const x = initXp()
   scroll.impulse = Math.max(scroll.impulse || 0, v)
   x.impact = nowSec()
+}
+
+// HOLOGRAM: a mission file materialises in mid-air (3D frame + converging particles + projector beam).
+export function materialise(i) {
+  const x = initXp()
+  x.holo[i] = nowSec()
+}
+
+// LASER GATE burst: one gate of the vault blasts toward the camera and sweeps across the copy. Once per beat.
+export function burst(power = 1) {
+  const x = initXp()
+  x.burst = nowSec()
+  x.burstPower = power
 }
 
 // Seconds since a stamp (-1 when it never happened).

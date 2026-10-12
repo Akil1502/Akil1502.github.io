@@ -34,7 +34,7 @@ export default function Outro() {
       onEnter: () => {
         tl = gsap.timeline()
         tl.to(el.querySelectorAll('.pj-o-line'), { yPercent: 0, opacity: 1, filter: 'blur(0px)', duration: 0.45, stagger: 0.08, ease: 'power4.in' })
-        tl.add(() => requestSmash({ power: 0.6, big: true, crack: 1 }), 0.5)
+        tl.add(() => requestSmash({ power: 0.6, big: true, crack: 1, lens: true }), 0.5)
         tl.fromTo(el.querySelectorAll('.pj-o-line'), { scaleY: 0.86, transformOrigin: '50% 100%' }, { scaleY: 1, duration: 0.7, ease: 'elastic.out(1, 0.32)' }, 0.5)
         tl.add(lampStrike(el.querySelector('.pj-o-line.hl')), 0.56)
         tl.to(el.querySelectorAll('[data-o-rise]'), { opacity: 1, y: 0, duration: 0.9, stagger: 0.07, ease: 'power4.out' }, 0.6)
@@ -48,7 +48,7 @@ export default function Outro() {
   }, [])
 
   const again = () => {
-    requestSmash({ power: 0.6, big: true, crack: 1 })
+    requestSmash({ power: 0.6, big: true, crack: 1, lens: true })
     const b = btn.current
     if (b && !REDUCED()) gsap.fromTo(b, { scale: 0.9 }, { scale: 1, duration: 0.7, ease: 'elastic.out(1, 0.3)' })
   }

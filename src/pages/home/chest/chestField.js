@@ -31,3 +31,10 @@ float chestDelay(vec3 p) {
   return clamp(pow(r, 0.85) * 0.86 + n * 0.14, 0.0, 1.0);
 }
 `
+
+// SUIT-UP GANTRY timing (uAsm runs 0 → 1, then on to ASM_END while the lock glow cools): piece i launches at
+// d_i · ASM_D and locks at d_i · ASM_D + ASM_F. Past ASM_END every piece is home and the flight code is skipped.
+export const ASM_D = 0.7
+export const ASM_F = 0.3
+export const ASM_END = 1.32
+export const lockTime = (d) => d * ASM_D + ASM_F

@@ -55,10 +55,7 @@ export default function Spells() {
         const tl = gsap.timeline({ paused: true })
         // the portal tears open (3D), overshooting the window, burning hot
         tl.to(P, { open: 1.45, burst: 1, duration: 0.75, ease: 'power3.out' }, 0)
-        tl.call(() => {
-          window.__portfolioImpulse?.(0.22)
-          cert.flashOrange = Math.max(cert.flashOrange, 0.5)
-        }, null, 0.3)
+        // (the impact lands in 3D: the spell circles cast from the depth of the tunnel hit the card — SpellFrames)
         // the card is unveiled through it
         tl.fromTo(reveal, { clipPath: `circle(0% at ${origin})` }, { clipPath: `circle(150% at ${origin})`, duration: 1.15, ease: 'power2.inOut' }, 0.22)
         tl.fromTo(li.querySelectorAll('[data-spell-in]'), { y: 24, opacity: 0 }, { y: 0, opacity: 1, duration: 0.8, stagger: 0.06, ease: 'power3.out' }, 0.55)
@@ -141,7 +138,7 @@ export default function Spells() {
             const orange = isAnthropic(c.issuer)
             return (
               <li key={c.name} className={`spell ${i % 2 ? 'is-right' : 'is-left'} ${orange ? 'is-orange' : 'is-green'}`}>
-                <div className="spell-reveal">
+                <div className="spell-reveal" data-anchor={`cert-spell-${i}`}>
                   <div className="spell-portal" data-anchor={`cert-portal-${i}`} aria-hidden="true">
                     <span className="spell-portal-ring" />
                     <svg className="spell-portal-dash" viewBox="0 0 100 100">

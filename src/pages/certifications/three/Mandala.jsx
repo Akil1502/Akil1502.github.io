@@ -6,7 +6,8 @@ import { useFrame } from '@react-three/fiber'
  * A procedural spell mandala drawn entirely in a fragment shader (no textures): double outer rings, a rotating band
  * of rune glyphs (each cell picks 2–3 strokes from a hash), two counter-rotating squares forming an eight-point
  * star, a ticked inner dial, radial spokes and a hot core. Sparks crawl round the rim. Everything is additive and
- * bloom-friendly. `uReveal` (0..1) draws the circle in by sweeping the angle, so a spell can be "cast".
+ * bloom-friendly. `uReveal` (0..1) draws the circle in by sweeping the angle, so a spell can be "cast"; `uInner`
+ * (0..1) dims everything inside the rune band (for big frame rings that sit behind text).
  *
  * Control it through the mesh ref: mesh.material.uniforms.{uIntensity,uReveal,uColor,uHot,uRot} and
  * mesh.userData.speed (rad/s the band turns; squares counter-rotate, the dial turns at 0.7x).
@@ -27,6 +28,7 @@ const frag = /* glsl */ `
   uniform float uSeed;
   uniform float uCells;
   uniform float uDetail;
+  uniform float uInner;
   uniform vec3 uColor;
   uniform vec3 uHot;
   varying vec2 vUv;
@@ -67,7 +69,7 @@ const frag = /* glsl */ `
     // reveal: the circle is drawn in clockwise from the top
     float ang01 = fract(0.25 - a / TAU);
     float rev = smoothstep(ang01 - 0.02, ang01, uReveal * 1.02);
-    float innerRev = smoothstep(0.35, 1.0, uReveal);
+    float innerRev = smoothstep(0.35, 1.0, uReveal) * uInner;
 
     float m = 0.0;
     // outer double ring + sparks running round it
@@ -146,6 +148,7 @@ export function makeMandalaMaterial({ color = '#ffa63d', hot = '#fff1c9', seed =
       uSeed: { value: seed },
       uCells: { value: cells },
       uDetail: { value: detail },
+      uInner: { value: 1 },
       uColor: { value: new THREE.Color(color) },
       uHot: { value: new THREE.Color(hot) },
     },

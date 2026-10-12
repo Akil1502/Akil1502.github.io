@@ -59,7 +59,7 @@ export default function HeroBeat({ live }) {
     tl.add(() => {
       gamma.live = true
       // the blow lands in the crater, the camera takes the hit
-      requestSmash({ power: 0.6, big: true, crack: 0.5 })
+      requestSmash({ power: 0.6, big: true, crack: 0.5, lens: true })
       st.introDone = true
     }, 0.55)
     tl.fromTo(lines, { scaleY: 0.86, transformOrigin: '50% 100%' }, { scaleY: 1, duration: 0.7, ease: 'elastic.out(1, 0.32)' }, 0.55)

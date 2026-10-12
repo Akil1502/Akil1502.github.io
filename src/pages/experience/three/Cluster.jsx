@@ -21,7 +21,7 @@ import { age, decay, strikeCurve, backOut, impact, flare, initXp } from '../sign
 
 const RED = '#ff1030'
 
-export default function Cluster() {
+export default function Cluster({ reduced = false }) {
   const group = useRef()
   const redLight = useRef()
   const rimLight = useRef()
@@ -111,6 +111,9 @@ export default function Cluster() {
     }
     scl.current += (stage.s - scl.current) * k
     g.scale.setScalar(scl.current)
+    stage.emblem.x = g.position.x
+    stage.emblem.y = g.position.y
+    stage.emblem.z = g.position.z
     g.rotation.y = scroll.mouse.x * 0.3 + Math.sin(t * 0.23) * 0.07
     g.rotation.x = -scroll.mouse.y * 0.12 + Math.sin(t * 0.31) * 0.03
     fx.floorLocal = (stage.floorY - g.position.y) / Math.max(0.1, scl.current)
@@ -129,7 +132,7 @@ export default function Cluster() {
       <pointLight ref={rimLight} color={'#dbe4f2'} intensity={0} distance={10} decay={2} position={[-1.8, 3.4, -2.2]} />
       <Gimbal fx={fx} />
       <Hourglass fx={fx} />
-      <Batons fx={fx} />
+      <Batons fx={fx} reduced={reduced} />
     </group>
   )
 }

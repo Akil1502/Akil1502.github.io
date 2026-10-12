@@ -5,6 +5,7 @@ import { Environment, Lightformer, AdaptiveDpr } from '@react-three/drei'
 import CameraRig from './CameraRig'
 import Effects from './Effects'
 import Particles from './primitives/Particles'
+import GlobalFx from '../fx/GlobalFx'
 import { PAGE_GL } from '../pages/registry'
 import { pageById, PAGES } from '../data/heroes'
 import { scroll } from './scrollStore'
@@ -88,6 +89,7 @@ export default function Scene({ tier, ready, pageId }) {
         <directionalLight position={[6, 8, 10]} intensity={1.2} color={'#fff1d6'} />
         <CameraRig enabled={ready} />
         <Particles tier={tier.tier} colorA={theme.primary} colorB={theme.accent} />
+        <GlobalFx tier={tier.tier} color={theme.accent} />
         <PageGL pageId={pageId} tier={tier.tier} ready={ready} />
         <Effects tier={tier.tier} />
         <AdaptiveDpr pixelated />

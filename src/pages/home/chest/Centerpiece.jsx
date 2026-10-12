@@ -6,7 +6,8 @@ import { naniteSize } from '../three/Nanites'
 import { disposeAll } from '../three/useDispose'
 import { loadChestData } from './loadChest'
 import { getChestMaterials, chestUniforms } from './chestMaterials'
-import { NANO_D, NANO_F, REACTOR } from './chestField'
+import { NANO_D, NANO_F, REACTOR, ASM_END, lockTime } from './chestField'
+import { scroll } from '../../../three/scrollStore'
 import meta from './meta'
 
 // ARMOURED CHEST — the Home (Iron Man) centrepiece. A collectible-style armour bust with a heroic V-taper, built
@@ -14,7 +15,9 @@ import meta from './meta'
 // layer meeting at a gold sternum ridge and keel, a segmented gold chevron ab stack, red side-rib plates sweeping into a
 // narrow waist, gunmetal collarbones under a hollow gorget, and articulated pauldrons (a broad red cap with a spine
 // over a gold trim and two tucked lames). No arms, no head, no face.
-//  · suit-up   nanites hop out of the reactor and skim over the body; the armour grows radially behind them
+//  · suit-up   nanites hop out of the reactor and skim over the body, growing the circuit-traced under-suit; then the
+//              SUIT-UP GANTRY: every armour piece flies in from off-screen (some from behind the camera), hovers out
+//              along its explode vector and slams home — dir.onPlateLock fires for each one (sparks, weld, impulse)
 //  · power-up  the panel seams and seal rings lamp-strike on (cyan), then pulse outward from the heart
 //  · diagnostic the plates fly out radially from the reactor over the circuit-traced (PCB) under-suit
 // The group pivots round the reactor socket (see useFrame), so the socket stays on the reactor whatever the turn.
@@ -41,6 +44,12 @@ const SWARM_DONE = NANO_D + NANO_F * 1.1
 const ATTACH = new THREE.Vector3(...meta.reactorAnchor)
 const SOCKET = new THREE.Vector3(...REACTOR)
 const _q = new THREE.Quaternion()
+const _v = new THREE.Vector3()
+const _n = new THREE.Vector3()
+const _cam = new THREE.Vector3()
+const _m3 = new THREE.Matrix3()
+// dev-only: ?cpx=a0.5 freezes the gantry at uAsm 0.5
+const CPX_A = /a([d.]+)/.exec(CPX)
 
 function toGeometry(m) {
   const g = new THREE.BufferGeometry()
@@ -48,6 +57,8 @@ function toGeometry(m) {
   g.setAttribute('normal', new THREE.BufferAttribute(m.normal, 3))
   g.setAttribute('aExp', new THREE.BufferAttribute(m.aExp, 4))
   g.setAttribute('aSeam', new THREE.BufferAttribute(m.aSeam, 1))
+  g.setAttribute('aFly', new THREE.BufferAttribute(m.aFly, 4))
+  g.setAttribute('aPiv', new THREE.BufferAttribute(m.aPiv, 4))
   g.setIndex(new THREE.BufferAttribute(m.index, 1))
   g.computeBoundingSphere()
   // the exploded view moves vertices in the shader: grow the culling sphere to cover it
@@ -110,6 +121,7 @@ function Chest({ data, M, dir, tier, count, sourceRef }) {
   // hover / click only count while the armour is (mostly) formed: the raycaster does not skip hidden objects, so the
   // invisible hit volume would otherwise answer while the suit is retracted into the reactor
   const live = useRef(false)
+  const gantry = useRef({ prev: ASM_END, locked: 0, lockT: data.pieces.map((pc) => lockTime(pc.d)), cx: 0, cy: 0, push: 0, rattle: 0, ug: 0 })
 
   // HUD anchors: four different plates (pauldron cap, pectoral, side rib, abdominal segment), top → bottom
   useEffect(() => {
@@ -123,8 +135,25 @@ function Chest({ data, M, dir, tier, count, sourceRef }) {
       root.current.updateWorldMatrix(true, false)
       return root.current.localToWorld(out)
     }
+    dir.pieceWorld = (i, out, outN) => {
+      const pc = data.pieces[i]
+      if (!pc || !root.current) return false
+      root.current.updateWorldMatrix(true, false)
+      out.set(pc.c[0], pc.c[1], pc.c[2])
+      root.current.localToWorld(out)
+      if (outN) outN.set(pc.n[0], pc.n[1], pc.n[2]).applyMatrix3(_m3.getNormalMatrix(root.current.matrixWorld)).normalize()
+      return true
+    }
+    dir.plates = data.pieces.length
     return () => {
       dir.helmAnchor = null
+      dir.chestReady = false
+      dir.pieceWorld = null
+      dir.onPlateLock = null
+      chestUniforms.uAsm.value = ASM_END
+      chestUniforms.uPush.value = 0
+      chestUniforms.uRattle.value = 0
+      chestUniforms.uUnderGlow.value = 0
       dir.hover = false
       dir.eyes = 0
       dir.eyeLight = 0
@@ -138,6 +167,7 @@ function Chest({ data, M, dir, tier, count, sourceRef }) {
     const dt = Math.min(delta, 0.1)
     if (CPX_R) armorUniforms.uReveal.value = +CPX_R[1]
     const reveal = armorUniforms.uReveal.value
+    const asm = CPX_A ? +CPX_A[1] : dir.asm ?? ASM_END
 
     // one-time shader warm-up against the real scene (lights, env map) and a render target — the way HomeScene
     // warms the shared materials — so the armour, under-suit, glow and swarm programs exist before the suit-up.
@@ -155,6 +185,8 @@ function Chest({ data, M, dir, tier, count, sourceRef }) {
         gl.setRenderTarget(prev)
         rt?.dispose()
       }
+      // the suit-up show (nanites + gantry) waits for this: the geometry is built and its programs are compiled
+      dir.chestReady = true
     }
 
     // Pivot round the heart: HomeScene attaches the reactor at a fixed offset that does not turn with the armour, so
@@ -167,9 +199,9 @@ function Chest({ data, M, dir, tier, count, sourceRef }) {
       g.position.copy(ATTACH).applyQuaternion(_q).sub(SOCKET)
     }
 
-    // below this reveal every armour fragment is discarded → skip the draw calls entirely
-    if (root.current) root.current.visible = reveal > NANO_F - 0.01
-    live.current = reveal > 0.8
+    // below this reveal every nanite-built fragment is discarded and (asm = 0) every plate is parked → skip the draws
+    if (root.current) root.current.visible = reveal > NANO_F - 0.01 || asm > 0.001
+    live.current = reveal > 0.8 && asm >= 1
     if (!live.current) dir.hover = false
     swarm.visible = reveal > 0.001 && reveal < SWARM_DONE
     // nanite source: the reactor centre, given in the parent's space → this group's space
@@ -177,14 +209,48 @@ function Chest({ data, M, dir, tier, count, sourceRef }) {
 
     chestUniforms.uExplode.value = CPX_E ? +CPX_E[1] : dir.explode || 0
 
+    // ---- SUIT-UP GANTRY: progress comes from HomeScene (dir.asm); a piece crossing its lock time fires its impact
+    const G = gantry.current
+    chestUniforms.uAsm.value = asm
+    let locked = 0
+    for (let i = 0; i < G.lockT.length; i++) {
+      const lt = G.lockT[i]
+      if (asm >= lt) locked++
+      if (G.prev < lt && asm >= lt && asm - G.prev < 0.25 && dir.onPlateLock && dir.pieceWorld?.(i, _v, _n)) dir.onPlateLock(_v, _n, data.pieces[i], i)
+    }
+    G.prev = asm
+    dir.locked = locked
+    // cursor lift: plates near the pointer ease away from the body (a hair at rest, a lot in the exploded view)
+    if (root.current) {
+      const cam = state.camera
+      _v.set(scroll.mouse.x, scroll.mouse.y, 0.5).unproject(cam)
+      _cam.copy(cam.position)
+      _v.sub(_cam).normalize()
+      root.current.getWorldPosition(_n)
+      const tz = Math.abs(_v.z) > 1e-4 ? (_n.z + 0.4 - _cam.z) / _v.z : 0
+      _v.multiplyScalar(tz).add(_cam)
+      root.current.worldToLocal(_v)
+      const k = 1 - Math.pow(0.002, dt)
+      const cu = chestUniforms.uCursor.value
+      cu.x += (_v.x - cu.x) * k
+      cu.y += (_v.y - cu.y) * k
+      cu.z = 0.15
+    }
+    G.push += ((dir.hover ? 0.16 : 0.06) + (dir.explode || 0) * 0.5 - G.push) * (1 - Math.pow(0.05, dt))
+    chestUniforms.uPush.value = live.current ? G.push : 0
+    G.rattle += (Math.min(1, Math.abs(scroll.velocity || 0) / 90) * 0.1 - G.rattle) * (1 - Math.pow(0.02, dt))
+    chestUniforms.uRattle.value = G.rattle
+    G.ug += ((asm > 0.001 && asm < 1 ? 1 : 0) - G.ug) * (1 - Math.pow(0.03, dt))
+    chestUniforms.uUnderGlow.value = G.ug
+
     // power-up: lamp strike on the seams / vents / seal rings once the suit is formed; re-armed on retract
     const s = strike.current
-    const formed = reveal >= 1.06
+    const formed = reveal >= 1.06 && asm >= 1
     if (formed && !s.on) {
       s.on = true
       s.t = 0
       s.fired = false
-    } else if (!formed && s.on && reveal < 0.98) s.on = false
+    } else if (!formed && s.on && (reveal < 0.98 || asm < 0.98)) s.on = false
     if (s.on) {
       s.t += dt
       s.level = strikeAt(s.t)
@@ -214,14 +280,9 @@ function Chest({ data, M, dir, tier, count, sourceRef }) {
           dir.hover = true
         }}
         onPointerOut={() => (dir.hover = false)}
-        onClick={(e) => {
-          if (!live.current) return
-          e.stopPropagation()
-          dir.onRepulsor?.()
-        }}
       >
         {PARTS.map((k) => (
-          <mesh key={k} geometry={geos[k]} material={M[k]} raycast={noRaycast} />
+          <mesh key={k} geometry={geos[k]} material={M[k]} raycast={noRaycast} frustumCulled={false} />
         ))}
         {/* cheap invisible hit volume for hover / click (the armour itself is ~300k triangles) */}
         <mesh geometry={hitGeo}>

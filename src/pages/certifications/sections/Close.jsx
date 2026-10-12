@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef } from 'react'
 import gsap from 'gsap'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
 import Magnetic from '../../../components/Magnetic'
-import { cert } from '../store'
+import { cert, castWave } from '../store'
 
 gsap.registerPlugin(ScrollTrigger)
 
@@ -76,6 +76,7 @@ export default function Close() {
         done = true
         cert.flash = Math.max(cert.flash, 0.85)
         window.__portfolioImpulse?.(0.3)
+        castWave(0.9, true)
         head.classList.remove('is-struck')
         void head.offsetWidth
         head.classList.add('is-struck')

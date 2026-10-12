@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
-import { useFrame } from '@react-three/fiber'
+import { useFrame, useThree } from '@react-three/fiber'
 import Bolts, { makeBolt } from './Bolts'
 import { RING_R } from './Gimbal'
-import { disposeAll } from '../signals'
+import { emitSparks } from './Sparks'
+import { ptr, usePointer } from './pointer'
+import { disposeAll, flare, impact, initXp, nowSec } from '../signals'
 
 /* Two original escrima-style stun BATONS flanking the emblem (rubber grip with rings, guard, gunmetal shaft with
    three charge bands, silver collar, glowing emitter and a forked tip) and the arcs they throw:
@@ -12,6 +14,10 @@ import { disposeAll } from '../signals'
      3, 4   tip → floor (ground strike)                                (strong flares only)
      5, 6   micro-arcs across each forked tip                          (always crackling once charged)
      7, 8   ring bearings → neck, crawling along the axle              (flare: the emblem drinks the charge)
+     9, 10  tips → the CURSOR: arcs jump to the pointer when it comes within reach, crackling more often the
+            closer it gets, with ice-blue sparks spraying where they land (physics, ./Sparks)
+     11, 12 tips → a CLICK / TAP on the open vault: both batons discharge at that point, however far, with a spark
+            burst, a light IMPACT and a DECRYPT flare through the whole vault
    `fx` (cluster state) supplies charge (hero ignition), flare (decayed DECRYPT stamp), hover, decrypting,
    assemble offset and the floor height in cluster-local units. Charge bands light one by one with the charge. */
 
@@ -21,6 +27,28 @@ const LEAN = 0.14
 const TIP = 1.23
 const PRONG = 0.046
 const ICE = '#a8d4ff'
+const REACH = 4.4 // cluster-local units within which the cursor draws arcs
+
+// raycast scratch (allocation-free)
+const ray = new THREE.Raycaster()
+const ndc = new THREE.Vector2()
+const plane = new THREE.Plane()
+const nrm = new THREE.Vector3()
+const org = new THREE.Vector3()
+const hitW = new THREE.Vector3()
+const hitL = new THREE.Vector3()
+const zapW = new THREE.Vector3()
+const zapL = new THREE.Vector3()
+
+// Casts NDC (nx, ny) onto the plane through the cluster that faces the camera; world point in `outW`.
+function castToCluster(root, camera, nx, ny, outW) {
+  root.getWorldPosition(org)
+  camera.getWorldDirection(nrm).negate()
+  plane.setFromNormalAndCoplanarPoint(nrm, org)
+  ndc.set(nx, ny)
+  ray.setFromCamera(ndc, camera)
+  return ray.ray.intersectPlane(plane, outW) !== null
+}
 
 function useBatonMaterials() {
   const m = useMemo(() => {
@@ -84,8 +112,13 @@ function Baton({ m }) {
   )
 }
 
-export default function Batons({ fx }) {
+export default function Batons({ fx, reduced = false }) {
   const m = useBatonMaterials()
+  const { camera } = useThree()
+  usePointer()
+  const root = useRef()
+  const strike = useRef()
+  const jump = useRef({ next: 0, until: 0, spark: 0, zap: 0, zapAt: 0 })
   const left = useRef()
   const right = useRef()
   const lightL = useRef()
@@ -104,6 +137,10 @@ export default function Batons({ fx }) {
       makeBolt({ amp: 0.4, width: 0.6 }),
       makeBolt({ amp: 0.07, width: 0.8 }),
       makeBolt({ amp: 0.07, width: 0.8 }),
+      makeBolt({ amp: 0.085, width: 1.4 }),
+      makeBolt({ amp: 0.085, width: 1.4 }),
+      makeBolt({ amp: 0.075, width: 2.4 }),
+      makeBolt({ amp: 0.075, width: 2.4 }),
     ],
     [],
   )
@@ -195,21 +232,101 @@ export default function Batons({ fx }) {
     bolts[8].b.set(0.12, 0, 0)
     bolts[8].power = Math.max(f * 0.85, hov * 0.25) * live * glow
 
+    // 9, 10: arcs jump to the cursor when it comes within reach (mouse only, while it is moving / resting near)
+    const jp = jump.current
+    const r = root.current
+    const now = nowSec()
+    let cursorPow = 0
+    let strikeX = 0
+    let strikeY = 0
+    let strikeZ = 0
+    let strikePow = 0
+    bolts[9].power = 0
+    bolts[10].power = 0
+    if (r && live && glow > 0.2 && !ptr.touch && ptr.inside && now - ptr.moved < 2.5 && castToCluster(r, camera, ptr.nx, ptr.ny, hitW)) {
+      hitL.copy(hitW)
+      r.worldToLocal(hitL)
+      const dL = Math.hypot(hitL.x - tLx, hitL.y - tLy)
+      const dR = Math.hypot(hitL.x - tRx, hitL.y - tRy)
+      const near = Math.max(0, 1 - Math.min(dL, dR) / REACH)
+      if (near > 0) {
+        // the closer, the more often it jumps (continuous inside ~1/4 of the reach)
+        if (t > jp.next) {
+          jp.until = t + 0.07 + Math.random() * (0.08 + 0.16 * near)
+          jp.next = t + (0.08 + (1 - near) * 0.75) * (0.5 + Math.random())
+          if (!reduced && near > 0.25) emitSparks(hitW.x, hitW.y, hitW.z, 2 + Math.round(near * 4), { speed: 2.2, up: 0.8, kind: 1, life: 0.6 })
+        }
+        const on = t < jp.until || near > 0.78 ? 1 : 0
+        cursorPow = on * Math.pow(near, 0.6) * (0.55 + 0.45 * ch)
+        const nearL = dL <= dR
+        const bowY = 0.12 * Math.min(dL, dR) + 0.1
+        const both = Math.max(dL, dR) < REACH * 0.8
+        bolts[9].a.set(tLx, tLy, 0.15)
+        bolts[9].b.copy(hitL)
+        bolts[9].bow.set(0, bowY, 0.15)
+        bolts[9].power = (nearL || both ? cursorPow : 0) * glow
+        bolts[10].a.set(tRx, tRy, 0.15)
+        bolts[10].b.copy(hitL)
+        bolts[10].bow.set(0, bowY, 0.15)
+        bolts[10].power = (!nearL || both ? cursorPow : 0) * glow
+        strikeX = hitL.x
+        strikeY = hitL.y
+        strikeZ = hitL.z
+        strikePow = cursorPow
+      }
+    }
+
+    // 11, 12: a click / tap on the open vault → both batons discharge at that point
+    if (ptr.down !== jp.zap) {
+      jp.zap = ptr.down
+      if (r && live && glow > 0.2 && now - ptr.down < 0.8 && castToCluster(r, camera, ptr.dx, ptr.dy, zapW)) {
+        jp.zapAt = t
+        zapL.copy(zapW)
+        r.worldToLocal(zapL)
+        initXp().zap = now
+        emitSparks(zapW.x, zapW.y, zapW.z, reduced ? 0 : 26, { speed: 4.8, up: 1.6, kind: 1, life: 1 })
+        if (!reduced) {
+          impact(0.16)
+          flare(0.55)
+        }
+      }
+    }
+    const za = t - jp.zapAt
+    const zp = jp.zapAt && za < 0.42 ? Math.exp(-za * 5.5) * (Math.random() < 0.85 ? 1 : 0.25) : 0
+    for (let k = 0; k < 2; k++) {
+      const b = bolts[11 + k]
+      b.a.set(k ? tRx : tLx, k ? tRy : tLy, 0.15)
+      b.b.copy(zapL)
+      const len = Math.hypot(zapL.x - b.a.x, zapL.y - b.a.y)
+      b.bow.set(0, 0.16 * len, 0.25)
+      b.power = zp * live * glow
+    }
+    if (zp > strikePow) {
+      strikeX = zapL.x
+      strikeY = zapL.y
+      strikeZ = zapL.z
+      strikePow = zp * 1.6
+    }
+    if (strike.current) {
+      strike.current.position.set(strikeX, strikeY, strikeZ + 0.05)
+      strike.current.scale.setScalar(Math.max(0.001, strikePow * (0.55 + 0.25 * Math.random())))
+    }
+
     // --- tip lights + glows
-    const li = (0.6 + 5 * ch + 34 * f + 10 * hov) * glow * live
+    const li = (0.6 + 5 * ch + 34 * f + 10 * hov + 9 * cursorPow + 24 * zp) * glow * live
     lightL.current.position.set(tLx, tLy, 0.4)
     lightR.current.position.set(tRx, tRy, 0.4)
     lightL.current.intensity = li * (0.85 + 0.3 * Math.random())
     lightR.current.intensity = li * (0.85 + 0.3 * Math.random())
     glowL.current.position.set(tLx, tLy, 0.12)
     glowR.current.position.set(tRx, tRy, 0.12)
-    const gs = (0.25 + 0.5 * ch + 1.4 * f + 0.4 * hov) * glow * live
+    const gs = (0.25 + 0.5 * ch + 1.4 * f + 0.4 * hov + 0.5 * cursorPow + zp) * glow * live
     glowL.current.scale.setScalar(Math.max(0.001, gs))
     glowR.current.scale.setScalar(Math.max(0.001, gs))
   })
 
   return (
-    <group>
+    <group ref={root}>
       <group ref={left}>
         <Baton m={m} />
       </group>
@@ -220,6 +337,7 @@ export default function Batons({ fx }) {
       <pointLight ref={lightR} color={ICE} intensity={0} distance={5.5} decay={2} />
       <TipGlow ref={glowL} />
       <TipGlow ref={glowR} />
+      <TipGlow ref={strike} />
       <Bolts bolts={bolts} core={'#ffffff'} glow={'#7fb8ff'} thickness={0.013} />
     </group>
   )

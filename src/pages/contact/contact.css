@@ -82,7 +82,7 @@
 .section.ct-hero {
   display: block;
   min-height: 0;
-  height: 460vh;
+  height: 500vh;
   padding: 0;
 }
 .ct-pin {
@@ -323,81 +323,42 @@
   }
 }
 
-/* ---- C · the slam ---- */
+/* ---- C · the slam: the letters are extruded 3D type (AssembleTitle) fitted into .ct-title-slot ---- */
 .ct-slam {
   position: absolute;
   left: 0;
   right: 0;
-  top: calc(var(--ct-top-safe) + 2vh);
+  top: calc(var(--ct-top-safe) + 1vh);
   padding: 0 var(--gutter);
+  pointer-events: none;
+}
+.ct-slam-push {
   display: flex;
   flex-direction: column;
   align-items: center;
   text-align: center;
-  gap: 0.9rem;
-  pointer-events: none;
+  gap: 0.7rem;
+  will-change: transform, opacity;
 }
 .ct-slam-title {
-  font-family: var(--font-hero);
-  font-weight: 400;
-  line-height: 0.84;
-  text-transform: uppercase;
+  margin: 0;
+  width: 100%;
   display: flex;
-  flex-direction: column;
-  align-items: center;
-  perspective: 900px;
+  justify-content: center;
 }
-.ct-slam-l1,
-.ct-slam-l2 {
+/* the empty window the 3D title is fitted into (aspect = the two-line lockup's own proportions) */
+.ct-title-slot {
   display: block;
-  white-space: nowrap;
+  width: min(740px, 82vw, calc((100svh - var(--ct-top-safe) - 330px) * 2.82));
+  aspect-ratio: 2.82 / 1;
 }
-.ct-slam-l1 {
-  font-size: clamp(2.4rem, 5.4vw, 5.4rem);
-  letter-spacing: 0.32em;
-  margin-right: -0.32em;
-  filter: drop-shadow(0 6px 18px rgba(0, 0, 0, 0.6));
-}
-.ct-slam-l2 {
-  font-size: clamp(4.6rem, 11vw, 10.6rem);
-  letter-spacing: 0.035em;
-  filter: drop-shadow(0 0 30px rgba(245, 192, 74, 0.28)) drop-shadow(0 10px 30px rgba(0, 0, 0, 0.65));
-}
-.ct-slam-char {
-  display: inline-block;
-  will-change: transform, opacity, filter;
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  background-size: 100% 100%;
-}
-.ct-slam-l1 .ct-slam-char,
-.ct-slam-l2 .ct-slam-char {
-  background-repeat: no-repeat;
-  background-size: 360% 100%, 100% 100%;
-  background-position: 115% 0, 0 0;
-  animation: ct-glint 6s var(--ease-in-out) infinite;
-  animation-delay: calc(1.6s + var(--i) * 0.07s);
-}
-.ct-slam-l1 .ct-slam-char {
-  background-image: linear-gradient(100deg, transparent 42%, rgba(255, 255, 255, 0.95) 50%, transparent 58%), var(--ct-chrome);
-}
-.ct-slam-l2 .ct-slam-char {
-  background-image: linear-gradient(100deg, transparent 42%, rgba(255, 252, 238, 0.95) 50%, transparent 58%), var(--ct-goldfill);
-  padding: 0.04em 0;
-}
-.ct-slam-title {
-  position: relative;
-}
-/* a glint of light travels through the letters (clipped to the glyphs, never the background) */
-@keyframes ct-glint {
-  0% {
-    background-position: 115% 0, 0 0;
-  }
-  28%,
-  100% {
-    background-position: -15% 0, 0 0;
-  }
+/* the gold flash as the camera passes through the letters */
+.ct-flash {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(120% 90% at 50% 46%, rgba(255, 246, 220, 0.95), rgba(245, 192, 74, 0.55) 32%, rgba(232, 35, 42, 0.18) 64%, transparent 85%);
+  mix-blend-mode: screen;
 }
 .ct-slam-sub {
   max-width: min(820px, 100%);
@@ -1129,7 +1090,7 @@
     --ct-bottom-safe: calc(var(--hud-inset, 12px) + 40px);
   }
   .section.ct-hero {
-    height: 420vh;
+    height: 470vh;
   }
   .ct-open {
     justify-content: flex-start;
@@ -1201,11 +1162,8 @@
   .ct-roll-tally b {
     font-size: 1.3rem;
   }
-  .ct-slam-l2 {
-    font-size: clamp(3.6rem, 19vw, 7rem);
-  }
-  .ct-slam-l1 {
-    font-size: clamp(1.8rem, 8vw, 3rem);
+  .ct-title-slot {
+    width: min(92vw, 520px);
   }
   .ct-slam-sub {
     font-size: 0.86rem;
@@ -1286,7 +1244,6 @@
   }
   .ct-dot,
   .ct-cue-line::after,
-  .ct-slam-char,
   .ct-slot::before,
   .ct-email-line::before,
   .ct-email-line::after,

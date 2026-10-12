@@ -43,6 +43,7 @@ export default function HomePage({ ready }) {
   const bar = useRef(null)
   const chargeState = useRef(null)
   const integrity = useRef(null)
+  const plates = useRef(null)
 
   // ---- beat 1 entrance: title slam + lamp-strike, after the studio intro ----
   useLayoutEffect(() => {
@@ -105,6 +106,7 @@ export default function HomePage({ ready }) {
     const tweens = []
     let lastPct = -1
     let lastInt = -1
+    let lastPlates = ''
     let lastFlash = -1
     const loop = () => {
       updateBeats()
@@ -148,11 +150,16 @@ export default function HomePage({ ready }) {
         flash.current.style.opacity = String(fl)
         lastFlash = fl
       }
-      // suit integrity readout (beat 1)
+      // suit integrity + gantry plate-lock readout (beat 1)
       const iv = Math.round(home.reveal * 100)
       if (iv !== lastInt && integrity.current) {
         integrity.current.textContent = String(iv).padStart(3, '0')
         lastInt = iv
+      }
+      const pl = home.plates ? pad(home.locked) + '/' + pad(home.plates) : '--/--'
+      if (pl !== lastPlates && plates.current) {
+        plates.current.textContent = pl
+        lastPlates = pl
       }
       // stats count up as the diagnostic beat arrives
       if (!counted && home.b > 0.92) {
@@ -269,13 +276,20 @@ export default function HomePage({ ready }) {
                 <span className="hr-v">
                   <b ref={integrity}>000</b>%
                 </span>
-                <span className="hr-k">Nanites · deployed</span>
+                <span className="hr-k">
+                  Plates locked · <b ref={plates}>--/--</b>
+                </span>
               </div>
             </div>
 
             <div className="home-cue" data-b1>
-              <span>Scroll — run diagnostic</span>
-              <span className="home-cue-line" />
+              <span className="home-cue-row">
+                <span>Scroll — run diagnostic</span>
+                <span className="home-cue-line" />
+              </span>
+              <span className="home-cue-fire" aria-hidden="true">
+                <i /> Click the stage — fire repulsor
+              </span>
             </div>
           </div>
         </div>

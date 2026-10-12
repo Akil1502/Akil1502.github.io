@@ -7,7 +7,7 @@ import Magnetic from '../../components/Magnetic'
 import NextPage from '../../components/NextPage'
 import { isTransitioning } from '../../transition/controller'
 import { scroll } from '../../three/scrollStore'
-import { initXp, clearXp, flare, impact, nowSec } from './signals'
+import { initXp, clearXp, flare, impact, nowSec, materialise, burst } from './signals'
 import { armDecrypt, decryptQueue } from './decrypt'
 import './experience.css'
 
@@ -24,6 +24,10 @@ gsap.registerPlugin(ScrollTrigger)
                     company decrypt; every log entry DECRYPTS as it scrolls in while the red laser follows the decrypt
                     front down the log; then the loadout chips ASSEMBLE; the batons discharge on every file
      OUTRO          "Still on duty." + decrypted status line + CTAs
+   The impossible layer (3D answers, see ExperienceScene): a laser-gate corridor the visitor dives through by
+   scrolling. On every beat (full charge, dossier, each file, outro) a gate BURSTS past the camera over the copy,
+   drawn in the .xp-lasers overlay; every file MATERIALISES as a hologram projected by the emblem (xp.holo) while its
+   DOM sheet flies in from depth and is wiped on behind a scan front; the batons arc to the cursor.
    Every once-trigger measures how late it fired (lateSpeed): a jump or a fast fling compresses the beat so text is
    never left scrambled under the reader, and anything already scrolled past resolves almost instantly. */
 
@@ -271,6 +275,7 @@ export default function ExperiencePage({ ready }) {
           if (!reduced && self.getVelocity() < 4000) {
             flare(1)
             impact(0.35)
+            burst(0.75)
           }
         } else if (p < 0.5 && discharged) {
           discharged = false
@@ -299,8 +304,11 @@ export default function ExperiencePage({ ready }) {
       if (reduced) {
         stamp.textContent = 'Declassified'
         stamp.classList.add('is-open')
+        initXp().holo[0] = nowSec() - 10
       } else {
-        gsap.set([sheet, intel], { opacity: 0, y: 40 })
+        gsap.set(intel, { opacity: 0, y: 40 })
+        // the sheet waits deep in the vault, tipped back; it MATERIALISES when it lands
+        gsap.set(sheet, { opacity: 0, y: 40, z: -260, rotateX: 24, transformPerspective: 1300, transformOrigin: '50% 0%', '--rev': 0 })
         gsap.set(stamp, { opacity: 0 })
         const declassify = (sp) => {
           gsap
@@ -321,8 +329,13 @@ export default function ExperiencePage({ ready }) {
           once: true,
           onEnter: (self) => {
             const sp = lateSpeed(self, sheet)
+            materialise(0)
+            if (sp < 3) burst(0.85)
             const tl = gsap.timeline()
-            tl.to(sheet, { opacity: 1, y: 0, duration: 0.9, ease: 'power4.out' })
+            tl.add(() => sheet.classList.add('is-mat'), 0)
+              .to(sheet, { opacity: 1, y: 0, z: 0, rotateX: 0, duration: 1.05, ease: 'expo.out', clearProps: 'transform' }, 0)
+              .to(sheet, { '--rev': 1.2, duration: 0.95, ease: 'power2.inOut' }, 0.12)
+              .add(() => sheet.classList.remove('is-mat'), 1.15)
               .fromTo(stamp, { opacity: 0, scale: 2.4, rotate: -22 }, { opacity: 1, scale: 1, rotate: -8, duration: 0.42, ease: 'power4.in' }, 0.25)
               .add(() => sp < 3 && impact(0.22), 0.67)
               .fromTo(scan, { top: '0%', opacity: 1 }, { top: '100%', opacity: 0.4, duration: 1.6, ease: 'power1.inOut' }, 0.7)
@@ -374,9 +387,13 @@ export default function ExperiencePage({ ready }) {
           status.textContent = 'Verified'
           status.classList.add('is-ok')
           initXp().land[i] = nowSec() - 10
+          initXp().holo[i + 1] = nowSec() - 10
           return
         }
         gsap.set([dates, loc, stampF, fsheet], { opacity: 0 })
+        // the file hangs deep in the vault, turned away, until it lands and materialises
+        gsap.set(card, { z: -340, rotateY: 10, rotateX: 8, transformPerspective: 1500, transformOrigin: '0% 40%' })
+        gsap.set(fsheet, { '--rev': 0 })
         gsap.set(chips, { opacity: 0 })
 
         // the operations log: entries join the queue as they scroll in; the red laser follows the decrypt front
@@ -429,8 +446,11 @@ export default function ExperiencePage({ ready }) {
             tl.add(() => {
               node.classList.add('is-lit')
               initXp().land[i] = nowSec()
+              materialise(i + 1)
+              if (sp < 3) burst(1)
               flare(1)
             }, 0)
+              .to(card, { z: 0, rotateY: 0, rotateX: 0, duration: 1.15, ease: 'expo.out', clearProps: 'transform' }, 0)
               .add(typeIn(tag), 0)
               .fromTo(
                 dates,
@@ -443,7 +463,10 @@ export default function ExperiencePage({ ready }) {
               .to(loc, { opacity: 1, duration: 0.4 }, 0.6)
               .fromTo(stampF, { opacity: 0, scale: 2.6, rotate: 18 }, { opacity: 1, scale: 1, rotate: 7, duration: 0.4, ease: 'power4.in' }, 0.75)
               .add(() => sp < 3 && stampF.classList.contains('is-live') && impact(0.3), 1.15)
+              .add(() => fsheet.classList.add('is-mat'), 0.4)
               .fromTo(fsheet, { opacity: 0, y: 50 }, { opacity: 1, y: 0, duration: 0.9, ease: 'power4.out' }, 0.45)
+              .to(fsheet, { '--rev': 1.2, duration: 1.0, ease: 'power2.inOut' }, 0.45)
+              .add(() => fsheet.classList.remove('is-mat'), 1.5)
               .fromTo(nums, { opacity: 0, x: -14 }, { opacity: 1, x: 0, duration: 0.4, stagger: 0.12, ease: 'power3.out' }, 0.8)
               .add(() => q.open(), 0.85)
             tl.timeScale(sp)
@@ -455,10 +478,15 @@ export default function ExperiencePage({ ready }) {
 
         // hover: the batons over-charge, a spotlight follows the pointer on the sheet
         if (fine) {
-          listen(card, 'pointerenter', () => (initXp().hover = i))
+          listen(card, 'pointerenter', () => {
+            const x = initXp()
+            x.hover = i
+            x.holoHover = i + 1
+          })
           listen(card, 'pointerleave', () => {
             const x = initXp()
             if (x.hover === i) x.hover = -1
+            if (x.holoHover === i + 1) x.holoHover = -1
           })
           listen(
             card,
@@ -487,6 +515,7 @@ export default function ExperiencePage({ ready }) {
           onEnter: (self) => {
             const sp = lateSpeed(self, title)
             flare(0.9)
+            if (sp < 3) burst(0.9)
             const d = D(sub)
             if (d) decryptAll([d], { delay: 0.35, speed: sp, onComplete: () => sp < 3 && impact(0.3) })
             gsap.to(ctas, { opacity: 1, y: 0, duration: 1 / sp, stagger: 0.12 / sp, ease: 'power4.out', delay: 0.6 / sp })
@@ -494,6 +523,16 @@ export default function ExperiencePage({ ready }) {
         })
       }
     }, el)
+
+    /* dossier hover re-fires its hologram projector */
+    if (fine) {
+      const ds = el.querySelector('.xp-dossier-sheet')
+      listen(ds, 'pointerenter', () => (initXp().holoHover = 0))
+      listen(ds, 'pointerleave', () => {
+        const x = initXp()
+        if (x.holoHover === 0) x.holoHover = -1
+      })
+    }
 
     /* dossier fields re-scramble briefly on hover (micro-interaction, once decrypted) */
     const glitches = new Set()
@@ -515,6 +554,7 @@ export default function ExperiencePage({ ready }) {
       const x = scroll.xp
       if (x) {
         x.hover = -1
+        x.holoHover = -1
         x.decrypting = 0
       }
     }
@@ -525,6 +565,19 @@ export default function ExperiencePage({ ready }) {
 
   return (
     <div ref={root} className="page page-experience">
+      {/* LASER VAULT overlay: beams of the gates the camera passes through, drawn OVER the copy (driven by the 3D
+          layer, ./three/LaserVault.jsx); visible only while scrolling or for a burst, hidden at rest */}
+      <svg className="xp-lasers" aria-hidden="true" focusable="false">
+        <rect className="xp-lz-flash" x="0" y="0" width="100%" height="100%" />
+        {Array.from({ length: 8 }, (_, k) => (
+          <g className="xp-lz-beam" key={k}>
+            <line className="g" x1="0" y1="0" x2="1" y2="0" vectorEffect="non-scaling-stroke" />
+            <line className="b" x1="0" y1="0" x2="1" y2="0" vectorEffect="non-scaling-stroke" />
+            <line className="c" x1="0" y1="0" x2="1" y2="0" vectorEffect="non-scaling-stroke" />
+          </g>
+        ))}
+        <circle className="xp-lz-ring" cx="-100" cy="-100" r="4" />
+      </svg>
       {/* ================= HERO (pinned) ================= */}
       <section className="section xp-hero" data-section="experience-hero">
         <div className="xp-hero-pin">
@@ -610,7 +663,7 @@ export default function ExperiencePage({ ready }) {
           />
           <div className="xp-dossier-file">
           <span className="xp-stamp">Classified</span>
-          <div className="xp-sheet xp-dossier-sheet" data-copilot="DOSSIER" data-interactive="">
+          <div className="xp-sheet xp-dossier-sheet" data-copilot="DOSSIER" data-interactive="" data-anchor="xp-holo-0">
             <div className="xp-sheet-bar">
               <span>Dossier // AP-04</span>
               <span className="xp-sheet-id">Eyes only</span>
@@ -687,7 +740,14 @@ export default function ExperiencePage({ ready }) {
               <span className="xp-node" data-anchor={`xp-node-${job.id}`} aria-hidden="true">
                 <i />
               </span>
-              <article className="xp-file-card" data-interactive="" data-copilot={`FILE ${n}`} data-cursor="DECRYPT" aria-labelledby={`xp-${job.id}-role`}>
+              <article
+                className="xp-file-card"
+                data-interactive=""
+                data-copilot={`FILE ${n}`}
+                data-cursor="DECRYPT"
+                data-anchor={`xp-holo-${i + 1}`}
+                aria-labelledby={`xp-${job.id}-role`}
+              >
                 <header className="xp-file-head">
                   <p className="xp-file-tag">
                     <i className="xp-dot" aria-hidden="true" />

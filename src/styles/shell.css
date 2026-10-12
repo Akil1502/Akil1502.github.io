@@ -309,36 +309,191 @@ body {
   color: var(--accent);
 }
 
-/* ===================== transition overlay ===================== */
+/* ===================== transition overlay (G1 · shatter portal) ===================== */
 .tr {
   position: fixed;
   inset: 0;
   z-index: 9500;
   pointer-events: none;
   visibility: hidden;
-  perspective: 1600px;
+  overflow: hidden;
+  contain: strict;
+  --tr-snap: none;
 }
 .tr.is-active {
   visibility: visible;
   pointer-events: auto;
 }
-.tr-strips {
+/* the outgoing page dims while the glass cracks (inline-style independent, restored on reveal) */
+html.tr-shattering .dom-layer,
+html.tr-shattering .nav,
+html.tr-shattering .hud-frame {
+  opacity: 0 !important;
+  transition: opacity 0.16s ease-out !important;
+}
+
+/* flood + warp tunnel: the destination hero's world behind the glass */
+.tr-bg {
   position: absolute;
   inset: 0;
-  display: flex;
+  opacity: 0;
+}
+.tr-flood {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(120% 95% at 50% 52%, color-mix(in srgb, var(--tr-a) 34%, var(--tr-b)) 0%, var(--tr-b) 46%, var(--tr-bg) 100%);
+}
+.tr-bloom {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100px;
+  height: 100px;
+  border-radius: 50%;
+  opacity: 0;
+  background: radial-gradient(
+    closest-side,
+    color-mix(in srgb, #fff 55%, var(--tr-c)) 0%,
+    var(--tr-c) 9%,
+    color-mix(in srgb, var(--tr-a) 85%, transparent) 26%,
+    color-mix(in srgb, var(--tr-a) 30%, transparent) 55%,
+    transparent 100%
+  );
+  mix-blend-mode: screen;
+}
+.tr-tunnel-wrap {
+  position: absolute;
+  inset: 0;
+  perspective: 700px;
+  perspective-origin: 50% 50%;
+}
+.tr-tunnel {
+  position: absolute;
+  inset: 0;
   transform-style: preserve-3d;
 }
-.tr-strip {
-  flex: 1;
-  height: 100%;
-  background: linear-gradient(180deg, var(--tr-a), color-mix(in srgb, var(--tr-a) 55%, var(--tr-b)));
-  box-shadow: inset -1px 0 0 rgba(0, 0, 0, 0.35);
-  transform: rotateY(-92deg);
-  backface-visibility: hidden;
+.tr-tring {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 62vmin;
+  height: 62vmin;
+  border-radius: 50%;
+  border: 2px solid color-mix(in srgb, var(--tr-c) 85%, #fff);
+  box-shadow:
+    0 0 22px color-mix(in srgb, var(--tr-c) 70%, transparent),
+    inset 0 0 22px color-mix(in srgb, var(--tr-c) 45%, transparent);
+  opacity: 0;
 }
-.tr-strip:nth-child(even) {
-  background: linear-gradient(180deg, color-mix(in srgb, var(--tr-a) 80%, #000), var(--tr-b));
+.tr-tring:nth-child(odd) {
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--tr-d) 80%, #fff);
 }
+.tr-star {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  height: 2px;
+  margin-top: -1px;
+  transform-origin: 0 50%;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--tr-d) 80%, transparent) 55%, #fff);
+  opacity: 0;
+}
+
+/* glass: shards of the live 3D frame (snapshot), tumbling toward the camera */
+.tr-shards {
+  position: absolute;
+  inset: 0;
+  perspective: 1100px;
+  perspective-origin: 50% 50%;
+  transform-style: preserve-3d;
+  visibility: hidden;
+}
+.tr-shard {
+  position: absolute;
+  background-color: var(--tr-old-bg, #07060a);
+  background-image: var(--tr-snap), linear-gradient(160deg, var(--tr-old-bg2, #120609), var(--tr-old-bg, #07060a));
+  background-repeat: no-repeat;
+  backface-visibility: visible;
+}
+.tr-shard::after {
+  /* bevel: a glint on one edge, a shadow on the other */
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0) 32%, rgba(0, 0, 0, 0) 70%, rgba(0, 0, 0, 0.32));
+}
+.tr-sheen {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  background: linear-gradient(var(--sa, 120deg), rgba(255, 255, 255, 0) 30%, rgba(255, 255, 255, 0.75) 48%, color-mix(in srgb, var(--tr-c) 60%, transparent) 54%, rgba(255, 255, 255, 0) 70%);
+  mix-blend-mode: screen;
+}
+.tr-cracks {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+}
+.tr-cracks path {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.tr-crack-glow path {
+  stroke: color-mix(in srgb, var(--tr-c) 70%, #fff);
+  stroke-width: 7;
+  opacity: 0.32;
+}
+.tr-crack-core path {
+  stroke: #fff;
+  stroke-width: 1.6;
+}
+.tr-burst {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 46vmin;
+  height: 46vmin;
+  border-radius: 50%;
+  opacity: 0;
+  background: radial-gradient(closest-side, #fff 0%, color-mix(in srgb, #fff 40%, var(--tr-c)) 22%, color-mix(in srgb, var(--tr-c) 50%, transparent) 48%, transparent 100%);
+  mix-blend-mode: screen;
+}
+
+/* portal rim (reveal) */
+.tr-rim {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  overflow: visible;
+}
+.tr-rim polygon {
+  fill: none;
+  stroke-linejoin: round;
+}
+.tr-rim-glow {
+  stroke: var(--tr-c);
+  stroke-width: 22;
+  opacity: 0.28;
+}
+.tr-rim-core {
+  stroke: color-mix(in srgb, #fff 70%, var(--tr-c));
+  stroke-width: 3;
+}
+.tr-rim-spark {
+  stroke: var(--tr-d);
+  stroke-width: 3;
+  stroke-dasharray: 2 26;
+  animation: tr-spark 0.3s linear infinite;
+}
+@keyframes tr-spark {
+  to {
+    stroke-dashoffset: -56;
+  }
+}
+
+/* title card */
 .tr-center {
   position: absolute;
   inset: 0;
@@ -349,6 +504,10 @@ body {
   gap: 1rem;
   color: #fff;
   text-align: center;
+  perspective: 1000px;
+  perspective-origin: 50% 50%;
+  transform-style: preserve-3d;
+  opacity: 0;
 }
 .tr-emblem-wrap {
   position: relative;
@@ -375,10 +534,11 @@ body {
 }
 .tr-name-wrap {
   position: relative;
-  overflow: hidden;
   padding: 0 0.3em;
+  transform-style: preserve-3d;
 }
 .tr-name {
+  position: relative;
   font-family: var(--tr-font);
   /* long section names (CERTIFICATIONS) shrink to fit the viewport */
   font-size: min(clamp(3rem, 11vw, 9.5rem), calc(118vw / var(--tr-len, 8)));
@@ -386,15 +546,41 @@ body {
   line-height: 0.95;
   letter-spacing: 0.02em;
   text-transform: uppercase;
-  text-shadow: 0 0 40px rgba(255, 255, 255, 0.25);
-  opacity: 0;
+  transform-style: preserve-3d;
 }
-.tr-sweep {
+.tr-ch {
+  position: relative;
+  display: inline-block;
+  transform-style: preserve-3d;
+}
+.tr-ghost {
+  /* layout spacer; fades in at the lock to seal the seams between the glass fragments */
+  opacity: 0;
+  text-shadow: 0 0 34px color-mix(in srgb, var(--tr-c) 60%, transparent);
+}
+.tr-frag {
   position: absolute;
   inset: 0;
-  background: linear-gradient(100deg, transparent 30%, rgba(255, 255, 255, 0.6) 50%, transparent 70%);
-  mix-blend-mode: screen;
-  transform: translateX(-130%);
+  text-shadow:
+    0 0 28px color-mix(in srgb, var(--tr-c) 55%, transparent),
+    0 0 2px rgba(255, 255, 255, 0.6);
+  backface-visibility: visible;
+}
+.tr-shock {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 70vmin;
+  height: 70vmin;
+  margin: -35vmin 0 0 -35vmin;
+  border-radius: 50%;
+  border: 3px solid color-mix(in srgb, var(--tr-c) 80%, #fff);
+  box-shadow:
+    0 0 40px var(--tr-c),
+    inset 0 0 30px color-mix(in srgb, var(--tr-c) 60%, transparent);
+  transform: rotateX(76deg) scale(0.2);
+  opacity: 0;
+  pointer-events: none;
 }
 .tr-label {
   font-family: var(--font-mono);
@@ -402,7 +588,8 @@ body {
   font-size: 0.78rem;
   letter-spacing: 0.32em;
   color: var(--tr-c);
-  opacity: 0;
+  min-height: 1.2em;
+  text-shadow: 0 0 12px color-mix(in srgb, var(--tr-c) 70%, transparent), 0 1px 2px rgba(0, 0, 0, 0.8);
 }
 
 /* ===================== next mission ===================== */
@@ -541,4 +728,27 @@ button:focus-visible,
 .btn:focus-visible {
   outline: none;
   box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent);
+}
+
+/* ===================== living type (G4 · SplitText) ===================== */
+.st-word {
+  display: inline-block;
+  white-space: nowrap;
+}
+.st-char {
+  display: inline-block;
+}
+/* fast scroll: lines skew and stretch with the velocity (vars written by src/fx/livingType.js) */
+.st-moving .st-line {
+  transform: skewY(var(--fx-skew, 0deg)) scaleY(var(--fx-stretch, 1));
+  transform-origin: var(--fx-origin, 50% 50%);
+  will-change: transform;
+}
+/* leaving through the top: characters peel off toward the viewer, one after another */
+.st-peeling .st-u {
+  --k: clamp(0, calc((var(--fx-peel, 0) * 1.55 - var(--pd, 0)) * 1.8), 1);
+  transform: perspective(700px) translate3d(0, calc(var(--k) * -0.5em), calc(var(--k) * var(--pz, 200) * 1px))
+    rotateX(calc(var(--k) * -100deg)) rotateZ(calc(var(--k) * var(--pr, 0) * 1deg));
+  transform-origin: 50% 0%;
+  opacity: calc(1 - var(--k) * 0.92);
 }

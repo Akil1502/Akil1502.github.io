@@ -9,7 +9,7 @@ import { useFrame } from '@react-three/fiber'
  * per frame.
  * ---------------------------------------------------------------------------------------------- */
 
-const POOL = 4
+const POOL = 7
 const X_AXIS = new THREE.Vector3(1, 0, 0)
 const RING_COLOR = new THREE.Color(1.9, 2.1, 2.8) // > 1: picked up by bloom as a hot blue-white ring
 const SPARK_COLORS = ['#ffffff', '#fff4e2', '#ffe3c4', '#ffffff', '#ff5a64', '#8fb2ff']

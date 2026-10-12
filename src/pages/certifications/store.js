@@ -21,6 +21,19 @@ export const cert = {
   flash: 0, // green flash (snap of a reassembly); decays in 3D
   flashOrange: 0, // orange flash (a portal burst); decays in 3D
   hoverCodex: -1, // codex callout under the pointer (the matching amulet layer glows)
+  // MIRROR DIMENSION: a ring of light that races down the folding city when something lands (see castWave)
+  wave: { t: -1, amp: 0, green: 0 },
+  // cursor sling-ring: card under the pointer is a GUVI (emerald) one
+  cursorGreen: 0,
+}
+
+// Fire a light wave down the mirror-dimension city (orange, or emerald for time reversals). Re-casting restarts it.
+export function castWave(amp = 1, green = false) {
+  const w = cert.wave
+  if (w.t >= 0 && w.t < 0.25 && w.amp > amp) return
+  w.t = 0
+  w.amp = amp
+  w.green = green ? 1 : 0
 }
 
 export function resetCert() {
@@ -40,4 +53,8 @@ export function resetCert() {
   cert.flash = 0
   cert.flashOrange = 0
   cert.hoverCodex = -1
+  cert.wave.t = -1
+  cert.wave.amp = 0
+  cert.wave.green = 0
+  cert.cursorGreen = 0
 }

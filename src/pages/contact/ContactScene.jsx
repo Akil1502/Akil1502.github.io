@@ -1,23 +1,35 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { Suspense, useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { useFrame, useThree } from '@react-three/fiber'
 import { useAnchor } from '../../three/anchor'
 import { scroll, clamp, lerp, smoothstep } from '../../three/scrollStore'
-import { TEAM, HERO, SEC, arriveK, arriveStart, heroProgress, sectionEnter, sectionLeave, lampStrike, STRIKE_T, easeOutCubic, easeInOut, backOut, bump } from './timeline'
+import { TEAM, HERO, SEC, arriveK, arriveStart, heroProgress, sectionEnter, sectionLeave, lampStrike, STRIKE_T, easeInOut, backOut, bump, pushK } from './timeline'
 import Beacon from './three/Beacon'
 import Smoke from './three/Smoke'
 import { Portals, Shockwaves, TokenGlows, PORTALS, SHOCKS } from './three/Portals'
 import { TOKEN_MODELS } from './three/Tokens'
+import Bursts, { BURSTS } from './three/Bursts'
+import Trails from './three/Trails'
+import Warp from './three/Warp'
+import AssembleTitle from './three/AssembleTitle'
+import { fireShock, fireBurst, fireFlash } from './three/fx'
 
 // CONTACT · AVENGERS ASSEMBLE — the 3D director.
 //
 // One mutable record (`dir`) is computed here every frame BEFORE anything else draws (useFrame priority -1); the
-// beacon, portals, sparks, shockwaves, glows and the six tokens only read it. Choreography:
+// beacon, portals, sparks, trails, bursts, warp, title and the six tokens only read it. Choreography:
 //
 //   HERO (pinned, scroll-scrubbed)  the gold beacon idles in smoke with six empty sockets → six SLING-RING PORTALS
-//       spin open around the screen edges, one hero token flies out of each and locks into its socket (impact,
-//       shockwave, socket lights up in that hero's colour) → IGNITION: lamp-strike, light pillar, camera shake →
-//       the formation lies down into the "team circle" and the camera orbits it while LET'S ASSEMBLE slams in.
+//       tear open around the screen edges at different depths (some right by the lens, some far behind the stage),
+//       and one hero token bursts out of each: it rushes at the camera (passing the lens big, face-on, dragging a
+//       light trail in its colour), whips round and slams into its socket — sparks thrown at the viewer, a flood of
+//       its colour, a shockwave, a camera kick, and a recoil that ripples through the tokens already standing →
+//       IGNITION (lamp-strike, light pillar) → the formation lies down into the "team circle" while the extruded 3D
+//       LET'S ASSEMBLE is hurled into the scene from in front of the lens → the camera PUSHES THROUGH the title
+//       (letters part around the lens, warp streaks) into the comms array.
+//   Formation physics: every standing token sits on a spring. The cursor shoves tokens away (and back into the
+//       screen), fast scrolling makes them bob, landings knock their neighbours, a click on the empty stage fires a
+//       rally pulse that throws the whole circle outward.
 //   CHANNELS (timed transits)  each contact card opens a portal; its token dives into a portal at the formation and
 //       pops out of a portal in the card's emblem slot. Scrolling back reverses the trip — every hop is a portal.
 //   CALL  the beacon comes back face-on around the big email; every token portals home into the formation.
@@ -35,6 +47,27 @@ const impulse = (v) => {
   if (!REDUCED) scroll.impulse = Math.max(scroll.impulse || 0, v)
 }
 
+// Arrival portals: screen-edge position (fraction of the half-view at that depth), depth, ring radius (world).
+// Near portals sit right by the lens (huge, tilted), far ones hang deep behind the stage.
+const EDGES = [
+  { sx: 0.8, sy: 0.58, z: 2.6, r: 0.95 }, // reactor · top right, near
+  { sx: 0.84, sy: -0.02, z: -3.2, r: 1.05 }, // shield · right, far
+  { sx: 0.74, sy: -0.52, z: 0.9, r: 0.85 }, // hammer · bottom right
+  { sx: -0.76, sy: -0.5, z: 2.8, r: 0.95 }, // hourglass · bottom left, near
+  { sx: -0.84, sy: 0.04, z: -3.4, r: 1.05 }, // gamma · left, far
+  { sx: -0.74, sy: 0.6, z: 0.7, r: 0.85 }, // mandala · top left
+]
+const EDGES_NARROW = [
+  { sx: 0.62, sy: 0.5, z: 1.8, r: 0.5 },
+  { sx: 0.7, sy: 0.08, z: -2.4, r: 0.62 },
+  { sx: 0.6, sy: -0.42, z: 0.6, r: 0.5 },
+  { sx: -0.62, sy: -0.42, z: 2.0, r: 0.5 },
+  { sx: -0.7, sy: 0.1, z: -2.6, r: 0.62 },
+  { sx: -0.6, sy: 0.52, z: 0.5, r: 0.5 },
+]
+// flight timeline breakpoints (k): out of the portal → past the lens → wide approach → slam into the socket
+const KB = [0, 0.1, 0.46, 0.8, 1]
+
 function makeDirector() {
   const tokens = TEAM.map(() => ({
     pos: new THREE.Vector3(0, 0, -50),
@@ -46,10 +79,13 @@ function makeDirector() {
     landAt: -10,
     socket: 0,
     hoverSpin: 0,
+    o: new THREE.Vector3(), // formation spring offset
+    v: new THREE.Vector3(), // …and its velocity
     live: { glow: 0, hover: 0, pop: 0 },
   }))
   return {
     active: true,
+    lite: REDUCED,
     frame: 0,
     scrollY: 0,
     impulse: 0,
@@ -57,6 +93,8 @@ function makeDirector() {
     smokeWarm: 0,
     focusU: 0.6,
     focusV: 0.5,
+    warp: 0,
+    warpSpeed: 0,
     stage: {
       x: 0,
       y: 0,
@@ -84,27 +122,26 @@ function makeDirector() {
       tokenSize: 1,
     },
     tokens,
-    portals: Array.from({ length: PORTALS }, () => ({ x: 0, y: 0, z: 0, r: 0.5, open: 0 })),
+    portals: Array.from({ length: PORTALS }, () => ({ x: 0, y: 0, z: 0, r: 0.5, open: 0, nx: 0, ny: 0, nz: 1, color: '#ff9a2e' })),
     shocks: Array.from({ length: SHOCKS }, () => ({ x: 0, y: 0, z: 0, size: 1, at: -1, dur: 1, color: '#ffffff', dirty: true })),
     shockNext: 0,
-    st: { ignited: false, igniteAt: -10, igShock: false, callDone: false, callAt: -10, emailAt: -10, wasEmail: false, hover: 0, phi: 0 },
+    bursts: Array.from({ length: BURSTS }, () => ({ x: 0, y: 0, z: 0, at: -1, power: 1, color: '#ffffff', dirty: true })),
+    burstNext: 0,
+    flash: { x: 0, y: 0, z: 0, at: -10, amt: 0, color: '#ffffff', dirty: true },
+    trails: TEAM.map(() => ({ on: 0, k: 0, width: 0.3 })),
+    pathAt: null,
+    st: { ignited: false, igniteAt: -10, igShock: false, callDone: false, callAt: -10, emailAt: -10, wasEmail: false, hover: 0, phi: 0, click: false, clickAt: -10 },
   }
 }
 
-// Schedules a shockwave (`at` may be in the future: it starts then).
-function fireShock(d, at, x, y, z, size, color, dur = 1.1) {
-  const s = d.shocks[d.shockNext]
-  d.shockNext = (d.shockNext + 1) % SHOCKS
-  s.x = x
-  s.y = y
-  s.z = z
-  s.size = size
-  s.at = at
-  s.dur = dur
-  if (s.color !== color) {
-    s.color = color
-    s.dirty = true
-  }
+// uniform Catmull-Rom between b and c (neighbours a, d), written into out
+function catmull(out, a, b, c, d, t) {
+  const t2 = t * t
+  const t3 = t2 * t
+  out.x = 0.5 * (2 * b.x + (-a.x + c.x) * t + (2 * a.x - 5 * b.x + 4 * c.x - d.x) * t2 + (-a.x + 3 * b.x - 3 * c.x + d.x) * t3)
+  out.y = 0.5 * (2 * b.y + (-a.y + c.y) * t + (2 * a.y - 5 * b.y + 4 * c.y - d.y) * t2 + (-a.y + 3 * b.y - 3 * c.y + d.y) * t3)
+  out.z = 0.5 * (2 * b.z + (-a.z + c.z) * t + (2 * a.z - 5 * b.z + 4 * c.z - d.z) * t2 + (-a.z + 3 * b.z - 3 * c.z + d.z) * t3)
+  return out
 }
 
 function beginTransit(tk, to, t) {
@@ -121,16 +158,17 @@ function idleRot(tk, i, t, mx, my, onStage) {
   if (i === 4) tk.rot.y += Math.sin(t * 0.6) * 0.35
 }
 
-// Live pose of token i "on the stage": its formation slot, or (hero arrival, k < 1) its flight out of an edge portal.
+// Live pose of token i "on the stage": its formation slot (plus its spring offset), or (hero arrival, k < 1) its
+// flight out of an edge portal, past the lens and into the socket.
 function stagePose(out, d, w, i, k, p, t, mx, my, lean) {
   const s = d.stage
   const tk = d.tokens[i]
   const slot = w.slot[i]
   const own = !tk.transit && tk.loc === 'stage'
   if (k >= 1 || p >= 0.999) {
-    out.x = slot.x
-    out.y = slot.y
-    out.z = slot.z
+    out.x = slot.x + tk.o.x
+    out.y = slot.y + tk.o.y
+    out.z = slot.z + tk.o.z
     out.s = s.tokenSize
     if (own) {
       idleRot(tk, i, t, mx, my, true)
@@ -141,21 +179,21 @@ function stagePose(out, d, w, i, k, p, t, mx, my, lean) {
       tk.rot.y += -Math.cos(a) * 0.55 * lean
       tk.rot.x += Math.sin(a) * 0.45 * lean
       tk.rot.z += -Math.cos(a) * 0.12 * lean
+      // the spring offset tilts the token the way it is being pushed
+      tk.rot.x += -tk.o.y * 0.6 + tk.o.z * 0.3
+      tk.rot.y += tk.o.x * 0.6
     }
     return
   }
-  // in flight from its edge portal: a swooping quadratic Bézier toward the camera, tumbling as it comes
-  const E = w.edge[i]
-  const e = easeOutCubic(k)
-  const cx = (E.x + slot.x) * 0.5 - (slot.y - E.y) * 0.25
-  const cy = (E.y + slot.y) * 0.5 + (slot.x - E.x) * 0.25
-  const cz = 2.4
-  const u1 = 1 - e
-  out.x = u1 * u1 * E.x + 2 * u1 * e * cx + e * e * slot.x
-  out.y = u1 * u1 * E.y + 2 * u1 * e * cy + e * e * slot.y
-  out.z = u1 * u1 * E.z + 2 * u1 * e * cz + e * e * slot.z
-  out.s = s.tokenSize * smoothstep(0, 0.22, k) * (1 + 0.25 * Math.sin(k * Math.PI))
-  if (own) tk.rot.set((1 - e) * 0.9, (1 - e) * TAU * 1.25, (1 - e) * (i % 2 ? 1.4 : -1.4))
+  d.pathAt(i, k, out)
+  // emerging from the portal it grows; passing the lens it swells a touch more (the hero shot)
+  out.s = s.tokenSize * smoothstep(0, 0.09, k) * (1 + 0.18 * bump(k, 0.25, 0.46, 0.5, 0.7))
+  if (own) {
+    // one full turn rushing out (face-on at the lens), two more whipping into the socket (face-on again on landing)
+    const phi = k < KB[2] ? -TAU * (1 - smoothstep(0, KB[2], k)) : TAU * 2 * smoothstep(KB[2], 1, k)
+    const bank = Math.sin(k * Math.PI) * (i % 2 ? 0.55 : -0.55)
+    tk.rot.set(Math.sin(k * TAU) * 0.25, phi, bank)
+  }
 }
 
 // One token rig: places its model from the director record.
@@ -189,6 +227,25 @@ function TokenRig({ dir, i, low }) {
   )
 }
 
+// Coloured light flood at the latest impact (one constant light: intensities only, never a light-count change).
+function FlashLight({ dir }) {
+  const light = useRef()
+  useFrame((state) => {
+    const f = dir.current.flash
+    const l = light.current
+    if (!l) return
+    const age = state.clock.elapsedTime - f.at
+    const k = age >= 0 && age < 1.4 ? Math.exp(-age * 4.2) * (1 - age / 1.4) : 0
+    l.intensity = dir.current.active ? f.amt * 120 * k : 0
+    l.position.set(f.x, f.y, f.z)
+    if (f.dirty) {
+      l.color.set(f.color)
+      f.dirty = false
+    }
+  })
+  return <pointLight ref={light} intensity={0} distance={16} decay={2} color={'#ffffff'} />
+}
+
 export default function ContactScene({ tier = 'high', ready = true }) {
   const low = tier === 'low'
   const dir = useRef(null)
@@ -213,6 +270,14 @@ export default function ContactScene({ tier = 'high', ready = true }) {
       obj,
       slot: TEAM.map(() => new THREE.Vector3()),
       edge: TEAM.map(() => new THREE.Vector3()),
+      edgeN: TEAM.map(() => new THREE.Vector3(0, 0, 1)),
+      edgeR: TEAM.map(() => 0.8),
+      out1: TEAM.map(() => new THREE.Vector3()), // just out of the portal
+      near: TEAM.map(() => new THREE.Vector3()), // the pass by the lens
+      appr: TEAM.map(() => new THREE.Vector3()), // the wide approach to the socket
+      pts: [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()],
+      ndc: new THREE.Vector3(),
+      tmpA: new THREE.Vector3(),
       camOffset: { x: 0, y: 0, z: 0 },
       camLook: { x: 0, y: 0, z: 0 },
       S: { x: 0, y: 0, z: 0, s: 0 },
@@ -220,6 +285,30 @@ export default function ContactScene({ tier = 'high', ready = true }) {
       fadeEl: null,
     }
   }, [])
+
+  // the analytic flight path (shared with the light trails): portal → out → past the lens → approach → socket
+  useMemo(() => {
+    const w = work
+    dir.current.pathAt = (i, k, out) => {
+      const P = w.pts
+      // P[1..5] = control points, P[0] / P[6] = reflected end neighbours
+      P[1].copy(w.edge[i])
+      P[2].copy(w.out1[i])
+      P[3].copy(w.near[i])
+      P[4].copy(w.appr[i])
+      P[5].copy(w.slot[i])
+      P[0].copy(P[1]).multiplyScalar(2).sub(P[2])
+      P[6].copy(P[5]).multiplyScalar(2).sub(P[4])
+      const kk = clamp(k, 0, 1)
+      let seg = 0
+      while (seg < 3 && kk > KB[seg + 1]) seg++
+      let u = (kk - KB[seg]) / (KB[seg + 1] - KB[seg])
+      // pacing: burst out of the portal, hang a beat at the lens, accelerate into the slam
+      if (seg === 0 || seg === 1) u = 1 - (1 - u) * (0.55 + 0.45 * (1 - u))
+      else u = u * (0.55 + 0.45 * u)
+      return catmull(out, P[seg], P[seg + 1], P[seg + 2], P[seg + 3], u)
+    }
+  }, [work])
 
   // never leave the shared camera steered after leaving the page
   useEffect(
@@ -229,6 +318,19 @@ export default function ContactScene({ tier = 'high', ready = true }) {
     },
     [],
   )
+
+  // a click on the empty stage fires a rally pulse through the formation (links and buttons keep their own click)
+  useEffect(() => {
+    if (REDUCED) return
+    const onDown = (e) => {
+      if (e.button !== undefined && e.button !== 0) return
+      const el = e.target
+      if (el && el.closest && el.closest('a,button,input,textarea,select,label,[data-interactive],.nav,.hud')) return
+      dir.current.st.click = true
+    }
+    window.addEventListener('pointerdown', onDown, { passive: true })
+    return () => window.removeEventListener('pointerdown', onDown)
+  }, [])
 
   useFrame((state, dtRaw) => {
     const d = dir.current
@@ -248,7 +350,8 @@ export default function ContactScene({ tier = 'high', ready = true }) {
     d.impulse = scroll.impulse || 0
     const s = d.stage
     const st = d.st
-    s.velocity = Math.min(Math.abs(scroll.velocity || 0) / 60, 1)
+    const vRaw = scroll.velocity || 0
+    s.velocity = Math.min(Math.abs(vRaw) / 60, 1)
 
     // ---------------------------------------------------------------- scroll phases
     const p = heroProgress() // pinned hero 0..1
@@ -257,6 +360,7 @@ export default function ContactScene({ tier = 'high', ready = true }) {
     const k3 = sectionLeave(SEC.call, 0.75, 0.05) // call leaving → stage sinks behind the credits
     const tiltK = easeInOut(smoothstep(HERO.tilt0, HERO.tilt1, p))
     const openK = 1 - smoothstep(0.03, HERO.arriveStart, p) // opening composition (stage off to the right)
+    const pk = REDUCED ? 0 : pushK(p)
 
     // ---------------------------------------------------------------- ignition (one-shot per forward crossing)
     if (!st.ignited && p >= HERO.ignite && ready) {
@@ -284,7 +388,7 @@ export default function ContactScene({ tier = 'high', ready = true }) {
     let x = narrow ? 0 : lerp(0, Math.min(3.1, halfW0 * 0.36), openK)
     let y = narrow ? lerp(0.15, -0.75, openK) : lerp(0.12, -0.2, openK)
     // lying down, the circle sits low so LET'S ASSEMBLE and its line of copy stay clear above the back token
-    y = lerp(y, narrow ? -1.6 : -2.2, tiltK)
+    y = lerp(y, narrow ? -1.6 : -2.35, tiltK)
     let z = 0
     let scale = heroScale * lerp(lerp(0.95, 0.88, openK), narrow ? 1.02 : 0.86, tiltK)
     let tilt = 1.33 * tiltK
@@ -384,6 +488,8 @@ export default function ContactScene({ tier = 'high', ready = true }) {
       st.igShock = true
       fireShock(d, st.igniteAt + 0.2, s.x, s.y, s.z + 0.2, 3.2 * s.scale, '#f5c04a', 1.1)
       fireShock(d, st.igniteAt + 0.3, s.x, s.y, s.z, 5.2 * s.scale, '#e8232a', 1.6)
+      fireBurst(d, st.igniteAt + 0.2, s.x, s.y + 0.3, s.z + 0.4, '#ffd27a', 1.25)
+      fireFlash(d, st.igniteAt + 0.2, s.x, s.y + 0.6, s.z + 1.6, '#ffcf6e', 1.1)
     }
     if (!st.ignited) st.igShock = false
     // finale: all six home again → one more strike
@@ -396,10 +502,25 @@ export default function ContactScene({ tier = 'high', ready = true }) {
       impulse(0.45)
       fireShock(d, t, s.x, s.y, s.z + 0.2, 3.4 * s.scale, '#f5c04a', 1.2)
       fireShock(d, t + 0.08, s.x, s.y, s.z + 0.1, 5 * s.scale, '#e8232a', 1.6)
+      fireBurst(d, t, s.x, s.y, s.z + 0.4, '#ffd27a', 0.9)
     }
     if (st.callDone && c1 < 0.2) st.callDone = false
     const callStrike = Math.max(0, 1 - (t - st.callAt) / 0.9)
-    s.strike = Math.max(strikeIgnite, callStrike * 0.8, emailStrike * 0.5 * lean)
+    // rally pulse (click on the empty stage while the formation is up)
+    const rallyOn = s.vis > 0.5 && (p >= HERO.ignite || c1 > 0.5) && pk < 0.3 && k3 < 0.2
+    let rally = false
+    if (st.click) {
+      st.click = false
+      if (rallyOn && t - st.clickAt > 0.45) {
+        rally = true
+        st.clickAt = t
+        impulse(0.22)
+        fireShock(d, t, s.x, s.y, s.z + 0.2, 3.6 * s.scale, '#f5c04a', 0.9)
+        fireFlash(d, t, s.x, s.y + 0.5, s.z + 1.4, '#ffcf6e', 0.7)
+      }
+    }
+    const rallyStrike = Math.max(0, 1 - (t - st.clickAt) / 0.5)
+    s.strike = Math.max(strikeIgnite, callStrike * 0.8, emailStrike * 0.5 * lean, rallyStrike * 0.7)
     s.power = clamp(power + lean * 0.25, 0, 1.2)
     s.glow = 0.08 + Math.min(1, s.power) * 0.92
     s.formed = 1
@@ -410,16 +531,23 @@ export default function ContactScene({ tier = 'high', ready = true }) {
     s.ringVis = ringVis
     s.socketScale = (1.4 * s.tokenSize) / Math.max(0.2, s.scale)
 
-    // camera: push in a touch and look down on the circle while it lies down in the hero
+    // camera: push in a touch and look down on the circle while it lies down; then the PUSH THROUGH the title
     const camK = tiltK * (1 - r1)
+    const pushE = easeInOut(pk) * (1 - r1)
     work.camOffset.x = 0
-    work.camOffset.y = (narrow ? 0.4 : 0.6) * camK
-    work.camOffset.z = -0.4 * camK
+    work.camOffset.y = (narrow ? 0.4 : 0.6) * camK + 0.45 * pushE
+    work.camOffset.z = -0.4 * camK - (narrow ? 4.6 : 5.4) * pushE
     work.camLook.x = 0
-    work.camLook.y = (narrow ? -0.3 : -0.5) * camK
-    work.camLook.z = 0
+    work.camLook.y = (narrow ? -0.3 : -0.5) * camK - 1.25 * pushE
+    work.camLook.z = -2.2 * pushE
     scroll.camOffset = work.camOffset
     scroll.camLook = work.camLook
+
+    // warp streaks: hard through the push, a faint hint on any fast scroll
+    const vN = Math.min(Math.abs(vRaw) / 80, 1)
+    const pushWarp = bump(pk, 0.04, 0.35, 0.9, 1) * (1 - r1)
+    d.warp = REDUCED ? 0 : Math.max(pushWarp, smoothstep(0.35, 1, vN) * 0.28)
+    d.warpSpeed = 0.25 + 2.4 * pushWarp + 1.2 * vN
 
     // smoke follows the beacon and warms with its power
     d.smoke = (narrow ? 0.4 : 0.55) * (1 - 0.35 * r1 * (1 - c1))
@@ -441,36 +569,106 @@ export default function ContactScene({ tier = 'high', ready = true }) {
       work.slot[i].y += s.tokenSize * 0.52 * Math.sin(s.tilt)
     }
 
-    // sling-ring portals around the screen edges for the arrival (on the z = 0.6 plane)
-    const pz = 0.6
-    const halfHz = tan * (10 - pz)
-    const halfWz = halfHz * aspect
-    const ex = narrow ? halfWz - 0.6 : Math.min(halfWz - 1.45, 5.4)
-    const eyTop = narrow ? halfHz * 0.6 : Math.min(1.78, halfHz * 0.5)
-    const eyBot = narrow ? -halfHz * 0.5 : -Math.min(1.45, halfHz * 0.4)
-    const pr = narrow ? 0.4 : 0.74
+    // sling-ring portals around the screen edges for the arrival, each at its own depth, tilted toward the stage
+    const EG = narrow ? EDGES_NARROW : EDGES
+    const nearZ = REDUCED ? 2.2 : narrow ? 6.0 : 6.7
     for (let i = 0; i < 6; i++) {
-      const right = i < 3
-      const row = i === 0 || i === 5 ? 0 : i === 1 || i === 4 ? 1 : 2
-      const ey = row === 0 ? eyTop : row === 1 ? (narrow ? 0.15 : 0.25) : eyBot
-      const exx = narrow && row !== 1 ? ex * 0.7 : ex
-      work.edge[i].set(right ? exx : -exx, ey, pz)
+      const g = EG[i]
+      const hh = tan * (10 - g.z)
+      const ex = g.sx * hh * aspect
+      const ey = g.sy * hh
+      work.edge[i].set(ex, ey, g.z)
+      work.edgeR[i] = g.r
+      // normal: toward a point between the stage and the lens (near rings read as tilted ellipses)
+      work.edgeN[i].set(-ex * 0.55 - ex * 0.0, -ey * 0.55, 9 - g.z).normalize()
+      work.out1[i].copy(work.edge[i]).addScaledVector(work.edgeN[i], g.r * 1.3)
+      // the pass by the lens: off-axis on the portal's side, slightly above the eye line
+      const hn = tan * (10 - nearZ)
+      work.near[i].set(Math.sign(ex) * hn * aspect * (narrow ? 0.3 : 0.26) + ex * 0.04, ey * 0.18 + hn * 0.06, nearZ)
+      // wide approach: outside and in front of the socket, so the token swoops in and slams down into it
+      work.tmpA.set(work.slot[i].x - s.x, work.slot[i].y - s.y, 0)
+      const al = work.tmpA.length() || 1
+      work.appr[i].copy(work.slot[i]).addScaledVector(work.tmpA, (0.9 * s.scale) / al)
+      work.appr[i].y += 0.35 * s.scale
+      work.appr[i].z += 1.9 * s.scale
     }
 
     // ---------------------------------------------------------------- tokens
-    for (let i = 0; i < PORTALS; i++) d.portals[i].open = 0
+    for (let i = 0; i < PORTALS; i++) {
+      const pp = d.portals[i]
+      pp.open = 0
+      pp.nx = 0
+      pp.ny = 0
+      pp.nz = 1
+    }
+    // formation spring physics: forces gathered first (cursor, scroll, recoils, rally), then integrated
+    const vel = clamp(vRaw / 40, -1.5, 1.5)
     for (let i = 0; i < 6; i++) {
       const tk = d.tokens[i]
       const L = tk.live
       const slotA = slots[i].current
       const k = arriveK(p, i)
-      // landing in the hero formation (forward crossing only)
+      // landing in the hero formation (forward crossing only): sparks at the lens, colour flood, shockwave, recoil
       if (k >= 1 && tk.prevK < 1 && ready && tk.loc === 'stage' && !tk.transit) {
         tk.landAt = t
-        fireShock(d, t, work.slot[i].x, work.slot[i].y, work.slot[i].z + 0.1, s.tokenSize * 1.5, TEAM[i].color, 0.9)
-        if (landed < 6) impulse(0.2)
+        const sl = work.slot[i]
+        fireShock(d, t, sl.x, sl.y, sl.z + 0.1, s.tokenSize * 1.7, TEAM[i].color, 0.9)
+        fireBurst(d, t, sl.x, sl.y, sl.z + 0.25, TEAM[i].color, 1)
+        fireFlash(d, t, sl.x, sl.y, sl.z + 1.2, TEAM[i].color, 0.8)
+        if (landed < 6) impulse(0.3)
+        if (!REDUCED) {
+          tk.v.z -= 2.2
+          for (let j = 0; j < 6; j++) {
+            if (j === i || arriveK(p, j) < 1) continue
+            const tj = d.tokens[j]
+            work.tmpA.subVectors(work.slot[j], sl)
+            const dist = work.tmpA.length() || 1
+            tj.v.addScaledVector(work.tmpA, 3.2 / (dist * (1 + dist * 0.5)))
+            tj.v.z += 0.8
+          }
+        }
       }
       tk.prevK = k
+
+      // spring: only while standing in the formation; anything else relaxes it straight back to zero
+      const standing = !REDUCED && tk.loc === 'stage' && !tk.transit && (k >= 1 || p >= 0.999) && s.vis > 0.05
+      if (standing) {
+        let fx = 0
+        let fy = -vel * 4.5
+        let fz = 0
+        // cursor shove (screen space → world): a token under the cursor is pushed aside and back into the screen
+        work.ndc.copy(work.slot[i]).project(camera)
+        const dx = (work.ndc.x - mx) * aspect
+        const dy = work.ndc.y - my
+        const dist = Math.sqrt(dx * dx + dy * dy)
+        const R = narrow ? 0.42 : 0.3
+        if (dist < R && work.ndc.z < 1) {
+          const f = (1 - dist / R) * (1 - dist / R)
+          const inv = dist > 1e-4 ? 1 / dist : 0
+          fx += dx * inv * f * 26 * s.tokenSize
+          fy += dy * inv * f * 26 * s.tokenSize
+          fz -= f * 16 * s.tokenSize
+        }
+        if (rally) {
+          work.tmpA.set(work.slot[i].x - s.x, work.slot[i].y - s.y, work.slot[i].z - s.z)
+          const l = work.tmpA.length() || 1
+          tk.v.addScaledVector(work.tmpA, 3.4 / l)
+          tk.v.z += 2.6
+          tk.landAt = t + 0.05 * i
+        }
+        // two substeps of a damped spring (stable at 20 fps)
+        const h = dt * 0.5
+        for (let n = 0; n < 2; n++) {
+          tk.v.x += (fx - 38 * tk.o.x - 5.5 * tk.v.x) * h
+          tk.v.y += (fy - 38 * tk.o.y - 5.5 * tk.v.y) * h
+          tk.v.z += (fz - 38 * tk.o.z - 5.5 * tk.v.z) * h
+          tk.o.addScaledVector(tk.v, h)
+        }
+        tk.o.clampLength(0, 1.4)
+      } else {
+        tk.o.multiplyScalar(Math.pow(0.001, dt))
+        tk.v.set(0, 0, 0)
+      }
 
       // desired location (with hysteresis)
       const cardOn = !!(scroll.ctCardOn && scroll.ctCardOn[i])
@@ -486,6 +684,13 @@ export default function ContactScene({ tier = 'high', ready = true }) {
       C.z = SLOT_Z
       C.s = Math.max(0.05, Math.min(slotA.w, slotA.h) * 0.84)
 
+      // light trail while in flight
+      const tr = d.trails[i]
+      const flying = tk.loc === 'stage' && !tk.transit && k > 0 && k < 1 && p < 0.999
+      tr.on = flying ? smoothstep(0, 0.06, k) * (1 - smoothstep(0.9, 1, k)) * s.vis : 0
+      tr.k = k
+      tr.width = s.tokenSize * 0.3
+
       // pop (landing spring) + hover
       const age = t - tk.landAt
       L.pop = age >= 0 && age < 1.2 ? Math.exp(-age * 5) : 0
@@ -497,18 +702,20 @@ export default function ContactScene({ tier = 'high', ready = true }) {
 
       const src = d.portals[i * 2]
       const dst = d.portals[i * 2 + 1]
+      src.color = TEAM[i].color
+      dst.color = TEAM[i].color
       if (tk.transit) {
-        const tr = tk.transit
-        const u = clamp((t - tr.t0) / TRANSIT, 0, 1)
-        const A = tr.from === 'stage' ? S : C
-        const B = tr.to === 'stage' ? S : C
-        // source portal: opens, swallows the token, closes
+        const tr2 = tk.transit
+        const u = clamp((t - tr2.t0) / TRANSIT, 0, 1)
+        const A = tr2.from === 'stage' ? S : C
+        const B = tr2.to === 'stage' ? S : C
+        // source portal: tears open, swallows the token, closes
         src.x = A.x
         src.y = A.y
         src.z = A.z + 0.05
         src.r = Math.max(0.22, A.s * 0.62)
         src.open = bump(u, 0, 0.14, 0.4, 0.58)
-        // destination portal: opens, the token bursts out, closes
+        // destination portal: tears open, the token bursts out, closes
         dst.x = B.x
         dst.y = B.y
         dst.z = B.z + 0.05
@@ -525,10 +732,11 @@ export default function ContactScene({ tier = 'high', ready = true }) {
           tk.scale = B.s * backOut(kk)
           tk.rot.set(0, (1 - kk) * -Math.PI * 2.2, (1 - kk) * -1.2)
         }
-        if (u >= 0.72 && !tr.landed) {
-          tr.landed = true
+        if (u >= 0.72 && !tr2.landed) {
+          tr2.landed = true
           tk.landAt = t
           fireShock(d, t, B.x, B.y, B.z + 0.1, B.s * 1.6, TEAM[i].color, 0.85)
+          if (tr2.to === 'card') fireBurst(d, t, B.x, B.y, B.z + 0.2, TEAM[i].color, 0.45)
         }
         if (u >= 1) tk.transit = null
       } else if (tk.loc === 'card') {
@@ -547,14 +755,19 @@ export default function ContactScene({ tier = 'high', ready = true }) {
       } else {
         tk.pos.set(S.x, S.y, S.z)
         tk.scale = S.s * (k >= 1 ? springScale : 1)
-        // arrival portal (hero only)
+        // arrival portal (hero only): tears open a beat before the hero bursts out
         if (p < 0.999 && k < 1) {
           const s0 = arriveStart(i)
-          src.x = work.edge[i].x
-          src.y = work.edge[i].y
-          src.z = work.edge[i].z
-          src.r = pr
-          src.open = smoothstep(s0 - 0.05, s0 - 0.004, p) * (1 - smoothstep(s0 + HERO.arriveLen * 0.5, s0 + HERO.arriveLen * 0.95, p))
+          const E = work.edge[i]
+          const N = work.edgeN[i]
+          src.x = E.x
+          src.y = E.y
+          src.z = E.z
+          src.nx = N.x
+          src.ny = N.y
+          src.nz = N.z
+          src.r = work.edgeR[i]
+          src.open = smoothstep(s0 - 0.05, s0 - 0.002, p) * (1 - smoothstep(s0 + HERO.arriveLen * 0.45, s0 + HERO.arriveLen * 0.9, p))
         }
       }
     }
@@ -566,14 +779,21 @@ export default function ContactScene({ tier = 'high', ready = true }) {
       <directionalLight position={[-6, 3, -5]} intensity={1.6} color={'#ff3b3b'} />
       <pointLight position={[6, 2.5, 6]} intensity={14} distance={24} decay={2} color={'#4fd1ff'} />
       <spotLight position={[0, 7, 9]} angle={0.65} penumbra={1} intensity={60} distance={30} decay={2} color={'#fff1d6'} />
+      <FlashLight dir={dir} />
       <Smoke dir={dir} tier={tier} />
       <Beacon dir={dir} tier={tier} sockets={colors} />
       <TokenGlows dir={dir} colors={colors} />
       {TEAM.map((m, i) => (
         <TokenRig key={m.key} dir={dir} i={i} low={low} />
       ))}
+      <Trails dir={dir} colors={colors} />
       <Portals dir={dir} tier={tier} />
       <Shockwaves dir={dir} />
+      <Bursts dir={dir} tier={tier} />
+      <Warp dir={dir} tier={tier} />
+      <Suspense fallback={null}>
+        <AssembleTitle dir={dir} tier={tier} ready={ready} />
+      </Suspense>
     </>
   )
 }

@@ -67,9 +67,20 @@
   text-shadow: 0 0 22px rgba(217, 178, 92, 0.45);
 }
 .sk-statement {
+  position: relative;
+  isolation: isolate;
   font-size: clamp(3rem, 7.2vw, 7.4rem);
   margin: 0.08em 0 0.3em;
   text-shadow: 0 8px 50px rgba(0, 0, 0, 0.7);
+}
+/* a soft storm-dark scrim behind every headline: the vortex, the bolts and the strike flashes pass behind them */
+.sk-statement::before {
+  content: '';
+  position: absolute;
+  inset: -0.3em -0.5em -0.25em;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(closest-side, rgba(4, 6, 12, 0.5), rgba(4, 6, 12, 0.22) 62%, transparent);
 }
 .sk-statement .hl {
   color: var(--accent);
@@ -154,11 +165,152 @@
 }
 
 /* ===================== I · THE STORM ===================== */
+/* a pinned run: the stage sticks (by its bottom when it is taller than the viewport, see HeroSplit) while
+   .sk-hero-run scrolls past underneath it */
 .sk-hero {
+  display: block;
+  min-height: 0;
+  padding: 0;
+}
+.sk-hero-stage {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  perspective: 1600px;
+  perspective-origin: 50% 42%;
+}
+.sk-shard {
+  position: relative;
   min-height: 100vh;
   min-height: 100svh;
-  padding-top: clamp(120px, 15vh, 170px);
-  padding-bottom: clamp(100px, 13vh, 150px);
+  padding: clamp(120px, 15vh, 170px) var(--gutter) clamp(100px, 13vh, 150px);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  transform-origin: 0% 55%;
+  will-change: transform;
+}
+.sk-shard-b {
+  position: absolute;
+  inset: 0;
+  visibility: hidden;
+  transform-origin: 100% 55%;
+}
+.sk-hero-run {
+  height: 125vh;
+}
+/* phones only: the hero quote rides in at the end of the pinned run, over the storm after the split */
+.sk-quote.sk-quote-flow {
+  display: none;
+}
+/* the hot cut edge each half keeps after the split (clipped by the same polyline, so each side shows half) */
+.sk-seam {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  overflow: visible;
+  opacity: 0;
+}
+.sk-seam path,
+.sk-bolt path {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.sk-seam-glow {
+  stroke: #8fd8ff;
+  stroke-width: 30px;
+  opacity: 0.45;
+}
+.sk-seam-core {
+  stroke: #fff;
+  stroke-width: 7px;
+}
+.sk-seam.is-hot {
+  animation: sk-seam-on 2.8s ease-out forwards;
+}
+.sk-seam.is-hot .sk-seam-core {
+  animation: sk-seam-cool 2.8s ease-out forwards;
+}
+.sk-seam.is-hot .sk-seam-glow {
+  animation: sk-seam-cool-glow 2.8s ease-out forwards;
+}
+.sk-seam.is-weld {
+  animation: sk-seam-weld 0.9s ease-out forwards;
+}
+.sk-seam.is-weld path {
+  stroke: #ffd27a;
+}
+/* white-hot at the cut, cooling through gold and cape red, then gone */
+@keyframes sk-seam-on {
+  0% {
+    opacity: 1;
+  }
+  60% {
+    opacity: 0.6;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes sk-seam-cool {
+  0% {
+    stroke: #fff;
+  }
+  14% {
+    stroke: #e6f6ff;
+  }
+  45% {
+    stroke: #ffc56b;
+  }
+  100% {
+    stroke: rgba(255, 120, 60, 0);
+  }
+}
+@keyframes sk-seam-cool-glow {
+  0% {
+    stroke: #8fd8ff;
+  }
+  40% {
+    stroke: #ff9a4a;
+  }
+  100% {
+    stroke: rgba(179, 21, 29, 0.55);
+  }
+}
+@keyframes sk-seam-weld {
+  0% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+/* the page-splitting bolt, drawn over the DOM (above the strike flash, below the nav) */
+.sk-bolt {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 61;
+  pointer-events: none;
+  opacity: 0;
+  overflow: visible;
+}
+.sk-bolt-glow {
+  stroke: rgba(143, 216, 255, 0.3);
+  stroke-width: 34px;
+}
+.sk-bolt-halo {
+  stroke: rgba(205, 238, 255, 0.75);
+  stroke-width: 11px;
+}
+.sk-bolt-core {
+  stroke: #fff;
+  stroke-width: 3.4px;
 }
 .sk-hero-copy {
   position: relative;
@@ -963,27 +1115,34 @@
   }
 }
 @media (max-width: 960px) {
-  .sk-hero {
+  .sk-shard {
     justify-content: flex-end;
-    padding-top: 52vh;
-    padding-bottom: 96px;
+    padding-top: 40vh;
+    padding-bottom: 64px;
+  }
+  .sk-hero-run {
+    height: 105vh;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    padding: 0 var(--gutter) 6vh;
+  }
+  .sk-shard .sk-quote {
+    display: none;
+  }
+  .sk-quote.sk-quote-flow {
+    display: block;
   }
   .sk-hero-copy {
     width: 100%;
   }
   .sk-statement {
     font-size: clamp(2.7rem, 13vw, 4.4rem);
-    position: relative;
-    isolation: isolate;
   }
   /* a soft storm-dark scrim behind each headline: it scrolls through the 3D band on phones and must stay crisp
      over a lit hammer or a bolt */
   .sk-statement::before {
-    content: '';
-    position: absolute;
     inset: -0.3em -4vw -0.25em; /* stays inside the 20px+ gutter: no horizontal overflow */
-    z-index: -1;
-    pointer-events: none;
     background: radial-gradient(closest-side, rgba(4, 6, 12, 0.62), rgba(4, 6, 12, 0.3) 60%, transparent);
   }
   .sk-quote {
@@ -1065,7 +1224,9 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .sk-flash {
+  .sk-flash,
+  .sk-bolt,
+  .sk-seam {
     display: none;
   }
 }

@@ -7,6 +7,7 @@ import FileSection from './sections/FileSection'
 import RoadSection from './sections/RoadSection'
 import CodeSection from './sections/CodeSection'
 import FinalSection from './sections/FinalSection'
+import WarpOverlay from './fx/WarpOverlay'
 import { SHIELD_EVENT } from './choreo'
 import './about.css'
 
@@ -19,10 +20,14 @@ import './about.css'
  *   3. road   — the journey; SHIELD THROW ricochets medal → medal down the rail.
  *   4. code   — pinned principles stage; SHIELD THROW ricochets card → card.
  *   5. final  — the shield returns and is caught; orders (contact / résumé).
+ * The "impossible" layer on top: every flight bows through true depth with a red / white / blue light
+ * trail, a storm of echo shields rushes past the lens on arrival (and on a click), the shield splits the
+ * screen with a vertical sweep at "What I stand for.", and fast scrolling jumps the page to warp speed (the
+ * near streaks are drawn over the page by WarpOverlay).
  * The DOM is the source of truth for every word; the shield rig only reports impacts (SHIELD_EVENT).
  * ---------------------------------------------------------------------------------------------- */
 
-export default function AboutPage({ ready }) {
+export default function AboutPage({ ready, tier = 'high' }) {
   const root = useRef(null)
 
   // impacts reported by the 3D rig → flash + mark the struck target
@@ -79,6 +84,7 @@ export default function AboutPage({ ready }) {
       <CodeSection />
       <FinalSection />
       <NextPage current="about" />
+      <WarpOverlay tier={tier} />
       <p className="tribute-note">Fan-made tribute · not affiliated with or endorsed by Marvel or Disney · all 3D artwork original</p>
     </div>
   )

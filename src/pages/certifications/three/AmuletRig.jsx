@@ -9,7 +9,7 @@ import { Smoke } from './Backdrop'
 import GlowPlane from '../../../three/primitives/GlowPlane'
 import { scroll, clamp } from '../../../three/scrollStore'
 import { useAnchor } from '../../../three/anchor'
-import { cert } from '../store'
+import { cert, castWave } from '../store'
 
 /*
  * The relic's stage. The amulet is pinned to the viewport (reference style) and blends between one pose per beat,
@@ -283,6 +283,7 @@ export default function AmuletRig({ tier = 'high', ready = true }) {
         cert.flash = Math.max(cert.flash, 1)
         cert.flashOrange = 1
         scroll.impulse = Math.max(scroll.impulse || 0, 0.45)
+        castWave(1.1)
       }
     }
 

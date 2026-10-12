@@ -4,7 +4,7 @@ import SparkPortal from './SparkPortal'
 import Mandala from './Mandala'
 import { useAnchor } from '../../../three/anchor'
 import { scroll } from '../../../three/scrollStore'
-import { cert } from '../store'
+import { cert, castWave } from '../store'
 
 /*
  * The last SLING-RING PORTAL: when the "next mission" call to action scrolls in, a large ring of sparks tears open
@@ -33,6 +33,7 @@ export default function NextPortal({ tier }) {
       S.fired = true
       scroll.impulse = Math.max(scroll.impulse || 0, 0.35)
       cert.flashOrange = Math.max(cert.flashOrange, 0.6)
+      castWave(1)
     }
     if (!target && S.open < 0.05) S.fired = false
     if (!S.link || !S.link.isConnected) S.link = document.querySelector('[data-section="certifications-next"] .np-link')

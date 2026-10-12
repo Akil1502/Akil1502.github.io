@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef } from 'react'
 import gsap from 'gsap'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
 import { education, languages } from '../../../data/resume'
-import { cert } from '../store'
+import { cert, castWave } from '../store'
 import { makeShards } from './shards'
 
 gsap.registerPlugin(ScrollTrigger)
@@ -138,6 +138,7 @@ export default function Time() {
         if (whole) {
           cert.flash = 1
           window.__portfolioImpulse?.(0.45)
+          castWave(1.2, true)
           st.classList.remove('is-snap')
           void st.offsetWidth
           st.classList.add('is-snap')

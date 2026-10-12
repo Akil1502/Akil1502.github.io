@@ -12,7 +12,10 @@ import Ground from './three/Ground'
 import Runestones from './three/Runestones'
 import ConceptSigils from './three/ConceptSigils'
 import Shockwave from './three/Shockwave'
-import { storm } from './stormBus'
+import Vortex from './three/Vortex'
+import Debris from './three/Debris'
+import { pointer, attachPointer } from './three/pointer'
+import { storm, setHover, callStrike, SPLIT_AT } from './stormBus'
 import { STONES } from './runes'
 
 // SKILLS — THOR. One pinned stage, choreographed by scroll (reference style): the war hammer hangs in a storm over
@@ -30,20 +33,29 @@ import { STONES } from './runes'
 //
 // Signature move LIGHTNING STRIKE = jagged branching bolt + DOM white flash (storm.flash) + camera impulse +
 // storm-cloud flash + strike light. Also on hover of any skill card, and on click/tap of the empty sky.
+//
+// THE STORM SUMMONING (set piece): a 3D vortex funnel hangs over the stage (Vortex) and opens as the hero run is
+// scrolled; the hammer spins up on its strap; at storm.heroP = SPLIT_AT the DOM cuts the page in half with a bolt
+// (HeroSplit) and the scene answers: a bolt from the vortex eye through the hammer to the floor, a flood of light,
+// shockwave, rock debris blasted at the camera, the hammer knocked back, the camera thrown. In the aftermath the
+// camera looks up into the open eye and the runestones lift off the ground into a levitating spiral (core beat)
+// with lightning arcs jumping along it (on hover of a card or of a stone itself, and ambiently). Rain parts around
+// the cursor (Rain), debris is sucked up into the vortex past the lens (Debris), scroll speed whips everything.
 
 const SECTIONS = ['skills-hero', 'skills-core', 'skills-ai', 'skills-concepts', 'skills-finale', 'skills-next']
 const FLOOR = -2.3
 const PLANT_Y = FLOOR + HEAD_Y + HEAD_H / 2 - 0.04 // head-down, striking face resting in the seal
-const KEYS = ['x', 'y', 'z', 'scale', 'hy', 'tilt', 'flip', 'spin', 'whirl', 'ring', 'sig', 'charge', 'swirl', 'camX', 'camY', 'camZ', 'lookY', 'seal', 'haze', 'rain']
+const KEYS = ['x', 'y', 'z', 'scale', 'hy', 'tilt', 'flip', 'spin', 'whirl', 'ring', 'sig', 'charge', 'swirl', 'camX', 'camY', 'camZ', 'lookY', 'seal', 'haze', 'rain', 'spiral', 'vopen', 'vspin', 'debris']
+const N_STONES = STONES.length
 
 // wide (desktop / landscape) poses
 const WIDE = [
-  { x: 2.55, y: -0.05, z: 0, scale: 1, hy: 0.1, tilt: -0.22, flip: 0, spin: 0.12, whirl: 0, ring: 0, sig: 0, charge: 0.35, swirl: 0, camX: 0, camY: 0, camZ: 0, lookY: 0, seal: 0.55, haze: 1, rain: 0.6 },
-  { x: 2.75, y: 0.25, z: -1.6, scale: 0.8, hy: 0.85, tilt: 0.08, flip: 0, spin: 0.55, whirl: 0, ring: 1, sig: 0, charge: 0.6, swirl: 0.12, camX: 0, camY: 0.25, camZ: 0, lookY: 0, seal: 0.7, haze: 0.8, rain: 0.7 },
-  { x: -3.55, y: 0.1, z: -1.4, scale: 0.76, hy: 1.7, tilt: 0, flip: 0, spin: 0.2, whirl: 1, ring: 1, sig: 0, charge: 1, swirl: 1, camX: 0, camY: 0.3, camZ: -0.4, lookY: 0, seal: 0.85, haze: 1, rain: 1 },
-  { x: 2.45, y: 0.55, z: -1.6, scale: 0.8, hy: 0.85, tilt: -0.55, flip: 0, spin: 0.4, whirl: 0, ring: 0, sig: 1, charge: 0.7, swirl: 0.25, camX: 0, camY: 0.35, camZ: 0.2, lookY: 0, seal: 0.45, haze: 0.7, rain: 0.6 },
-  { x: -2.6, y: 0.05, z: -0.9, scale: 0.92, hy: 0.75, tilt: 0.06, flip: 1, spin: 0.08, whirl: 0, ring: 1, sig: 0, charge: 1, swirl: 0.45, camX: 0, camY: -0.25, camZ: -0.4, lookY: 0, seal: 1, haze: 1, rain: 0.9 },
-  { x: 0, y: 0.4, z: -2.6, scale: 0.72, hy: 8, tilt: 0, flip: 0, spin: 0.6, whirl: 0, ring: 0, sig: 0, charge: 0.8, swirl: 0.7, camX: 0, camY: 0.35, camZ: 0, lookY: 0, seal: 0.25, haze: 0.5, rain: 0.8 },
+  { x: 2.55, y: -0.05, z: 0, scale: 1, hy: 0.1, tilt: -0.22, flip: 0, spin: 0.12, whirl: 0, ring: 0, sig: 0, charge: 0.35, swirl: 0, camX: 0, camY: 0, camZ: 0, lookY: 0, seal: 0.55, haze: 1, rain: 0.6, spiral: 0, vopen: 0.12, vspin: 0.35, debris: 0.35 },
+  { x: 2.75, y: 0.25, z: -1.6, scale: 0.8, hy: 0.85, tilt: 0.08, flip: 0, spin: 0.55, whirl: 0, ring: 1, sig: 0, charge: 0.6, swirl: 0.12, camX: 0, camY: 0.25, camZ: 0, lookY: 0.2, seal: 0.7, haze: 0.8, rain: 0.7, spiral: 1, vopen: 0.3, vspin: 0.6, debris: 0.6 },
+  { x: -3.55, y: 0.1, z: -1.4, scale: 0.76, hy: 1.7, tilt: 0, flip: 0, spin: 0.2, whirl: 1, ring: 1, sig: 0, charge: 1, swirl: 1, camX: 0, camY: 0.3, camZ: -0.4, lookY: 0.5, seal: 0.85, haze: 1, rain: 1, spiral: 1, vopen: 0.85, vspin: 1.9, debris: 1 },
+  { x: 2.45, y: 0.55, z: -1.6, scale: 0.8, hy: 0.85, tilt: -0.55, flip: 0, spin: 0.4, whirl: 0, ring: 0, sig: 1, charge: 0.7, swirl: 0.25, camX: 0, camY: 0.35, camZ: 0.2, lookY: 0, seal: 0.45, haze: 0.7, rain: 0.6, spiral: 0, vopen: 0.22, vspin: 0.7, debris: 0.5 },
+  { x: -2.6, y: 0.05, z: -0.9, scale: 0.92, hy: 0.75, tilt: 0.06, flip: 1, spin: 0.08, whirl: 0, ring: 1, sig: 0, charge: 1, swirl: 0.45, camX: 0, camY: -0.25, camZ: -0.4, lookY: 0, seal: 1, haze: 1, rain: 0.9, spiral: 1, vopen: 0.6, vspin: 1, debris: 0.8 },
+  { x: 0, y: 0.4, z: -2.6, scale: 0.72, hy: 8, tilt: 0, flip: 0, spin: 0.6, whirl: 0, ring: 0, sig: 0, charge: 0.8, swirl: 0.7, camX: 0, camY: 0.35, camZ: 0, lookY: 0, seal: 0.25, haze: 0.5, rain: 0.8, spiral: 0, vopen: 0.15, vspin: 0.4, debris: 0.3 },
 ]
 // narrow (portrait phones): centred stage, smaller, hammer kept in the upper half (text owns the lower half).
 // The camera rises and pitches down ~8 deg (camera y 0.85, looking at y -0.55) so the floor sits well below the
@@ -60,7 +72,7 @@ const NARROW = [
 ]
 
 // phones: the page's content blocks in document order; the stage drifts into the biggest free gap between them
-const BLOCKS = ['.sk-hero-copy', '.sk-quote', '.sk-core-copy', '.sk-ai-copy', '.sk-laws-head', '.sk-laws', '.sk-finale-inner', '.next-page .np-link']
+const BLOCKS = ['.sk-shard-a .sk-hero-copy', '.sk-shard-a .sk-quote', '.sk-core-copy', '.sk-ai-copy', '.sk-laws-head', '.sk-laws', '.sk-finale-inner', '.next-page .np-link']
   .map((s) => `.page-skills ${s}`)
   .join(',')
 const BAND = 0.35 // narrow poses frame the stage's visual centre ~35% from the top
@@ -87,11 +99,41 @@ export default function SkillsScene({ tier = 'high', ready = true }) {
   const keyLight = useRef()
   const glow = useRef()
   const trail = useRef()
+  const vortex = useRef()
+  const debris = useRef()
   const reduced = useMemo(reducedMotion, [])
 
   // mutable per-frame state shared with the storm components (never React state)
   const fx = useMemo(
-    () => ({ flash: 0, flashX: 0, flashY: 6, swirl: 0, vortexX: 0, vortexY: 5, charge: 0.3, rain: 0.6, haze: 1, seal: 0.5, ring: 0, sigils: 0, allLit: 0, out: 0, strikeP: new THREE.Vector3(), strikeI: 0, headP: new THREE.Vector3() }),
+    () => ({
+      flash: 0,
+      flashX: 0,
+      flashY: 6,
+      swirl: 0,
+      vortexX: 0,
+      vortexY: 5,
+      charge: 0.3,
+      rain: 0.6,
+      haze: 1,
+      seal: 0.5,
+      ring: 0,
+      sigils: 0,
+      allLit: 0,
+      out: 0,
+      strikeP: new THREE.Vector3(),
+      strikeI: 0,
+      headP: new THREE.Vector3(),
+      // the 3D vortex (mouth centre, opening, spin), the levitating spiral, debris amount, finale drop clock
+      vx: size.width / size.height < 0.9 ? 0 : WIDE[0].x * 1.7,
+      vy: 3.4,
+      vz: -8.5,
+      vortexOpen: 0.12,
+      vortexSpin: 0.35,
+      vortexFade: 1,
+      spiral: 0,
+      dropT: -1,
+      debris: 0.35,
+    }),
     [],
   )
   // start from the first pose of the layout we mount in (a phone must not slide in from the desktop pose)
@@ -123,6 +165,15 @@ export default function SkillsScene({ tier = 'high', ready = true }) {
     blocks: [],
     follow: 0,
     grow: 0,
+    splitSeq: storm.splitSeq,
+    weldSeq: storm.weldSeq,
+    recoil: 0,
+    shockScale: 4.6,
+    lastHover: -1,
+    chain: [0, 1, 2, 3, 4, 5].map(() => ({ a: 0, b: 0, t: 0, on: false })),
+    ambient: 1.5,
+    dropT: -1,
+    lag: 0,
   })
   const v = useMemo(
     () => ({ a: new THREE.Vector3(), b: new THREE.Vector3(), c: new THREE.Vector3(), ray: new THREE.Raycaster(), ndc: new THREE.Vector2(), plane: new THREE.Plane(new THREE.Vector3(0, 0, 1), 0) }),
@@ -196,6 +247,34 @@ export default function SkillsScene({ tier = 'high', ready = true }) {
     b.fire((t) => h.localToWorld(t.set(p0[0], p0[1], p0[2])), (t) => h.localToWorld(t.set(p1[0], p1[1], p1[2])), { life: 0.16 + Math.random() * 0.12, width: 0.016, forks: 1, rough: 0.32, intensity: 0.85 })
   }
 
+  // lightning arcs jumping between two runestones (chain lightning along the ring / spiral)
+  const arcStones = (a, b, power = 0.5) => {
+    const bl = bolts.current
+    const so = stones.current
+    if (!bl || !so || a < 0 || b < 0 || a >= N_STONES || b >= N_STONES || handoff()) return
+    bl.fire((t) => so.worldPos(a, t), (t) => so.worldPos(b, t), { life: 0.3 + power * 0.12, width: 0.018 + power * 0.016, forks: 1, rough: 0.3, intensity: 0.75 + power * 0.4 })
+    so.hit(b, power * 0.7)
+  }
+  // a hovered stone throws arcs to its neighbours, which pass them on (staggered, preallocated job slots)
+  const CHAIN = [
+    [0, 1, 0.04],
+    [0, -1, 0.08],
+    [1, 2, 0.15],
+    [-1, -2, 0.2],
+    [2, 3, 0.27],
+    [-2, -3, 0.33],
+  ]
+  const queueChain = (i) => {
+    const jobs = st.current.chain
+    for (let k = 0; k < CHAIN.length; k++) {
+      const j = jobs[k]
+      j.a = i + CHAIN[k][0]
+      j.b = i + CHAIN[k][1]
+      j.t = CHAIN[k][2]
+      j.on = true
+    }
+  }
+
   // click / tap on the open sky (anywhere the DOM lets the pointer through to the canvas) calls a bolt from the
   // hammer to that point
   useEffect(() => {
@@ -218,6 +297,9 @@ export default function SkillsScene({ tier = 'high', ready = true }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gl, camera])
 
+  // raw pointer for the rain field + stone hover
+  useEffect(() => attachPointer(), [])
+
   // release the camera + bus on unmount
   useEffect(
     () => () => {
@@ -225,6 +307,7 @@ export default function SkillsScene({ tier = 'high', ready = true }) {
       scroll.camLook = { x: 0, y: 0, z: 0 }
       storm.charge = 0
       storm.screen = null
+      storm.hover3d = -1
     },
     [],
   )
@@ -303,6 +386,31 @@ export default function SkillsScene({ tier = 'high', ready = true }) {
     const i1 = Math.min(P.length - 1, i0 + 1)
     const w = smooth(0.3, 0.7, x - i0)
     for (const k of KEYS) want[k] = P[i0][k] + (P[i1][k] - P[i0][k]) * w
+    // ---- the hero run (storm.heroP, written by HeroSplit): spin-up -> the split -> the aftermath ----
+    const hp = storm.heroP
+    const hW = 1 - smooth(0.75, 1.1, sv)
+    const kSplit = storm.split
+    const spinUp = smooth(0.14, SPLIT_AT, hp)
+    const post = smooth(SPLIT_AT, 0.95, hp)
+    if (hW > 0.001) {
+      const pre = spinUp * (1 - kSplit)
+      if (!narrow) want.x += (1.3 - want.x) * spinUp * hW
+      want.y += 0.3 * spinUp * hW
+      want.hy += (0.8 * spinUp + 0.45 * post) * hW
+      want.whirl += 1.05 * pre * pre * hW
+      want.charge = Math.max(want.charge, (0.35 + 0.65 * spinUp) * hW)
+      want.camY += 0.4 * post * hW
+      want.camZ -= 1.4 * post * hW
+      want.lookY += (0.6 * spinUp + 2.1 * post) * hW
+      want.ring = Math.max(want.ring, post * hW)
+      want.spiral = Math.max(want.spiral, post * hW)
+      want.vopen = Math.max(want.vopen, (0.12 + 0.3 * spinUp + 0.58 * Math.max(kSplit, post)) * hW)
+      want.vspin += (1.5 * spinUp + 1.1 * kSplit) * hW
+      want.debris = Math.max(want.debris, (0.35 + 0.65 * Math.max(spinUp, post)) * hW)
+      want.rain += 0.4 * spinUp * hW
+      want.swirl += (0.3 * spinUp + 0.5 * kSplit) * hW
+      want.haze *= 1 - 0.4 * post * hW
+    }
     const kk = 1 - Math.pow(0.03, d)
     for (const k of KEYS) pose[k] += (want[k] - pose[k]) * kk
     const aiW = Math.max(0, 1 - Math.abs(sv - 2.5) * 1.6)
@@ -339,6 +447,7 @@ export default function SkillsScene({ tier = 'high', ready = true }) {
     if (s.slam >= 0 && sv < 3.7) {
       s.slam = -1
       s.slammed = false
+      s.dropT = -1
     }
     let lift = 0
     if (s.slam >= 0) {
@@ -349,6 +458,7 @@ export default function SkillsScene({ tier = 'high', ready = true }) {
       s.plant = a < 0.5 ? 0 : Math.min(1, (a - 0.5) / 0.16)
       if (!s.slammed && a >= 0.66) {
         s.slammed = true
+        s.dropT = 0
         if (out < 0.3) {
           if (!reduced) scroll.impulse = Math.max(scroll.impulse || 0, 0.62)
           storm.flash?.(1.2)
@@ -369,6 +479,54 @@ export default function SkillsScene({ tier = 'high', ready = true }) {
       s.plant += (0 - s.plant) * kk
     }
     fx.allLit += ((s.slammed ? 1 : 0) - fx.allLit) * kk
+    if (s.dropT >= 0) s.dropT += d
+    fx.dropT = s.dropT
+
+    // ---- THE SPLIT (DOM -> 3D): the page has just been cut in half by a bolt. Answer it in the world: a bolt from
+    // the vortex eye through the hammer into the floor, a flood of light, shockwave, debris thrown at the camera,
+    // the hammer knocked back, the camera thrown. A silent split (a jump past the hero) only syncs the state. ----
+    if (storm.splitSeq !== s.splitSeq) {
+      s.splitSeq = storm.splitSeq
+      if (storm.splitLoud && s.arrived && bolts.current) {
+        const vt = vortex.current
+        const so = stage.current
+        headWorld(v.a)
+        const fx0 = v.a.x
+        const fz0 = v.a.z
+        const fy0 = so ? so.position.y + FLOOR * so.scale.y : FLOOR
+        bolts.current.fire((tt) => (vt ? vt.eyeWorld(tt) : tt.set(fx0, 9, -9)), headWorld, { life: 0.8, width: 0.2, forks: 3, rough: 0.12, intensity: 1.5 })
+        bolts.current.fire(headWorld, (tt) => tt.set(fx0, fy0, fz0), { life: 0.65, width: 0.15, forks: 3, rough: 0.2, intensity: 1.3 })
+        fx.flash = reduced ? 0.35 : 1.9
+        fx.flashX = fx0
+        fx.flashY = v.a.y + 2
+        const L = strikeLight.current
+        if (L) {
+          L.position.copy(v.a)
+          L.intensity = 170
+        }
+        fx.strikeP.copy(v.a)
+        if (!reduced) {
+          scroll.impulse = Math.max(scroll.impulse || 0, 0.78)
+          debris.current?.burst(v.a, 1.35, camera.position)
+          s.recoil = 1
+        }
+        ground.current?.flare(1.5)
+        s.shock = 0
+        s.shockScale = 5.2
+        s.shockAt.copy(v.a)
+      }
+    }
+    if (storm.weldSeq !== s.weldSeq) {
+      s.weldSeq = storm.weldSeq
+      if (s.arrived) {
+        fx.flash = Math.max(fx.flash, 0.45)
+        ground.current?.flare(0.5)
+        if (!reduced) scroll.impulse = Math.max(scroll.impulse || 0, 0.2)
+      }
+    }
+    s.recoil *= Math.exp(-d * 2.6)
+    // scroll speed leans the hammer (it lags behind the page, then swings back)
+    s.lag += (Math.max(-1, Math.min(1, scroll.velocity / 45)) - s.lag) * (1 - Math.pow(0.04, d))
 
     // ---- recalled to the sky as the next-mission CTA starts to rise (one bolt takes it up, drawn while the CTA is
     // still low in the frame; the bolt tracks the climbing head, so it shortens into the clouds) ----
@@ -399,12 +557,14 @@ export default function SkillsScene({ tier = 'high', ready = true }) {
       const bob = Math.sin(t * 1.1) * 0.07 * (1 - s.plant)
       const baseY = pose.hy + (PLANT_Y - pose.hy) * s.plant * finW
       const recall = out * out * 11 // accelerating climb into the clouds during the hand-off
-      hr.position.set(-Math.sin(rotZ) * orbit + mx * 0.15, baseY + Math.cos(rotZ) * orbit + bob + drop + lift + recall, 0)
+      const rc = s.recoil
+      hr.position.set(-Math.sin(rotZ) * orbit + mx * 0.15, baseY + Math.cos(rotZ) * orbit + bob + drop + lift + recall - rc * 0.35, -rc * 1.6)
       hr.visible = out < 0.985
-      const yaw = (0.55 + s.yaw + Math.sin(t * 0.37) * 0.35 + mx * 0.45) * (1 - pose.whirl * 0.85) * (1 - s.plant * 0.7)
-      hr.rotation.set(0.1 - my * 0.12, yaw, rotZ)
+      const yaw = (0.55 + s.yaw + Math.sin(t * 0.37) * 0.35 + mx * 0.45) * (1 - pose.whirl * 0.85) * (1 - s.plant * 0.7) + rc * 2.4
+      hr.rotation.set(0.1 - my * 0.12 + s.lag * 0.22 - rc * 0.5, yaw, rotZ + rc * 0.35 * Math.sin(t * 30))
       if (trail.current) {
-        trail.current.material.uniforms.uA.value = pose.whirl * 0.8
+        // (the hero spin-up whirls right beside the headline: a fainter trail there)
+        trail.current.material.uniforms.uA.value = pose.whirl * (0.8 - 0.45 * hW)
         trail.current.material.uniforms.uAng.value = rotZ + Math.PI / 2
         trail.current.scale.setScalar(orbit + HEAD_Y)
         trail.current.position.set(mx * 0.15, baseY + bob + drop + lift, 0.05)
@@ -425,8 +585,29 @@ export default function SkillsScene({ tier = 'high', ready = true }) {
     fx.out = out
     hammer.current?.setCharge(fx.charge, fx.flash)
     headWorld(v.c)
-    fx.vortexX = v.c.x
-    fx.vortexY = v.c.y + 4
+    // the vortex hangs over the stage (it drifts with the hammer, slower) and opens / spins per beat + scroll speed
+    // (the eye stays over the hammer, i.e. on the side away from the beat's text: the vortex is ~2.5x further
+    // away, so it travels ~1.7x as far to stay above it on screen; a slow, heavy drift)
+    fx.vx += ((narrow ? 0 : pose.x * 1.7) - fx.vx) * (1 - Math.pow(0.35, d))
+    fx.vy = narrow ? 3.9 : 3.2
+    fx.vz = narrow ? -10 : -8.5
+    fx.vortexOpen = pose.vopen * (1 - out * 0.6)
+    fx.vortexSpin = (pose.vspin + Math.min(2.5, Math.abs(scroll.velocity) * 0.035)) * (reduced ? 0.3 : 1)
+    fx.vortexFade = 1 - out * 0.45
+    fx.spiral = s.dropT >= 0 ? 0 : pose.spiral
+    fx.debris = pose.debris * (reduced ? 0.4 : 1) * (1 - out * 0.7)
+    // the backdrop cloud deck swirls around the same eye (projected through the camera onto the z = 0 plane)
+    const vt = vortex.current
+    if (vt) {
+      vt.eyeWorld(v.b)
+      const cz = camera.position.z
+      const k2 = cz / Math.max(0.5, cz - v.b.z)
+      fx.vortexX = camera.position.x + (v.b.x - camera.position.x) * k2
+      fx.vortexY = camera.position.y + (v.b.y - camera.position.y) * k2
+    } else {
+      fx.vortexX = v.c.x
+      fx.vortexY = v.c.y + 4
+    }
 
     // ---- the strike queue (DOM -> 3D): at most one strike per 0.2 s, so flashes stay under 3 / s ----
     s.cool -= d
@@ -438,8 +619,57 @@ export default function SkillsScene({ tier = 'high', ready = true }) {
       if (job.target >= 0 && fx.ring > 0.3) strikeStone(job.target, job.power, true)
       else if (job.target >= 0 || job.target === -1) strikeFromSky(job.power, true)
     }
+    // ---- the runestones under the pointer (screen-space hit test against the projected stones) ----
+    const so = stones.current
+    let hov3 = -1
+    if (so && s.arrived && fx.ring > 0.6 && pointer.active && pointer.onCanvas && !pointer.down) {
+      let best = narrow ? 2100 : 3400 // px^2
+      for (let i = 0; i < N_STONES; i++) {
+        so.worldPos(i, v.a).project(camera)
+        if (v.a.z > 1) continue
+        const dx = (v.a.x * 0.5 + 0.5) * size.width - pointer.x
+        const dy = (-v.a.y * 0.5 + 0.5) * size.height - pointer.y
+        const dd = dx * dx + dy * dy
+        if (dd < best) {
+          best = dd
+          hov3 = i
+        }
+      }
+    }
+    if (hov3 !== storm.hover3d) {
+      const prev = storm.hover3d
+      storm.hover3d = hov3
+      if (hov3 >= 0) {
+        setHover(hov3)
+        callStrike(hov3, 0.6)
+      } else if (storm.hover === prev) setHover(-1)
+    }
+    // any new hover (a card, or a stone itself) throws chain lightning along the ring / spiral
+    if (storm.hover !== s.lastHover) {
+      s.lastHover = storm.hover
+      if (storm.hover >= 0 && fx.ring > 0.5 && !reduced) queueChain(storm.hover)
+    }
+    for (let k = 0; k < s.chain.length; k++) {
+      const j = s.chain[k]
+      if (!j.on) continue
+      j.t -= d
+      if (j.t <= 0) {
+        j.on = false
+        if (fx.ring > 0.5) arcStones(j.a, j.b, 0.55)
+      }
+    }
+
     // ambient storm life: crawling arcs on the charged head, sheet lightning, the summoning's bolts
     if (s.arrived && !reduced) {
+      // arcs jumping between neighbouring stones of the levitating spiral
+      s.ambient -= d
+      if (s.ambient <= 0) {
+        s.ambient = 0.7 + Math.random() * 1.3
+        if (fx.ring > 0.7 && fx.spiral > 0.5 && out < 0.3) {
+          const i = Math.floor(Math.random() * (N_STONES - 1))
+          arcStones(i, i + 1, 0.35)
+        }
+      }
       s.crawl -= d
       if (s.crawl <= 0) {
         s.crawl = (0.35 + Math.random() * 0.8) / (0.4 + fx.charge)
@@ -483,9 +713,12 @@ export default function SkillsScene({ tier = 'high', ready = true }) {
       const o = shock.current?.object
       if (o) {
         o.position.copy(s.shockAt)
-        o.scale.setScalar(4.6)
+        o.scale.setScalar(s.shockScale)
       }
-      if (p >= 1) s.shock = -1
+      if (p >= 1) {
+        s.shock = -1
+        s.shockScale = 4.6
+      }
     } else if (warming) {
       // nearly-finished ring = fully transparent (discarded) draw: compiles the shader, shows nothing
       shock.current?.set(s.warm > 0 ? 0.9999 : 0)
@@ -513,13 +746,22 @@ export default function SkillsScene({ tier = 'high', ready = true }) {
     }
     scr.ok = s.arrived
     scr.stage = sv
+    // the vortex eye (the split bolt drops out of it)
+    if (vt) {
+      vt.eyeWorld(v.a).project(camera)
+      scr.ex = (v.a.x * 0.5 + 0.5) * size.width
+      scr.ey = v.a.z > 1 ? -1 : (-v.a.y * 0.5 + 0.5) * size.height
+    }
   })
 
-  const boltCount = tier === 'high' ? 9 : tier === 'medium' ? 7 : 5
+  const boltCount = tier === 'high' ? 14 : tier === 'medium' ? 10 : 6
   return (
     <group>
       <StormClouds tier={tier} fx={fx} />
+      <Vortex ref={vortex} tier={tier} fx={fx} />
+      <Debris ref={debris} tier={tier} fx={fx} />
       <Rain tier={tier} fx={fx} />
+      {tier !== 'low' ? <Rain tier={tier} fx={fx} layer="near" /> : null}
       <Lightning ref={bolts} count={boltCount} />
       <pointLight ref={strikeLight} color={'#cfeaff'} intensity={0} distance={14} decay={1.6} />
       <pointLight ref={headLight} color={'#8fd8ff'} intensity={2} distance={6} decay={1.8} />

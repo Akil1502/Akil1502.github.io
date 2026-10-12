@@ -50,6 +50,10 @@ export const stage = {
   look: { x: 0, y: 0, z: 0 },
   hero: 0, // 0..1 progress through the pinned hero (ignition scrub)
   floorY: -2.55,
+  emblem: { x: DESKTOP[0].x, y: DESKTOP[0].y, z: DESKTOP[0].z }, // where the cluster actually is (written by Cluster)
+  travel: 0, // laser-vault corridor travel (world units, driven by scroll; written by LaserVault)
+  vel: 0, // 0..1 smoothed scroll speed (written by LaserVault)
+  dive: 0, // 0..1 smoothed camera dive (written by ExperienceScene)
 }
 
 const centres = new Float64Array(Math.max(DESKTOP.length, MOBILE.length))

@@ -4,6 +4,7 @@ import { ScrollTrigger } from 'gsap/ScrollTrigger'
 import { experience, education } from '../../../data/resume'
 import SplitText from '../../../components/SplitText'
 import { TriBar, prefersReduced } from '../parts'
+import { SHIELD_EVENT } from '../choreo'
 
 gsap.registerPlugin(ScrollTrigger)
 
@@ -45,10 +46,12 @@ export const STEPS = [
 
 // Beat 3 — the road so far. A vertical rail; each stop carries a target medal. The SHIELD THROW
 // ricochets from medal to medal as each stop crosses the middle of the screen (ShieldRig), every strike
-// flashing the medal and stamping the stop.
+// flashing the medal and stamping the stop. Every time the shield's flight crosses the rail it slices it:
+// the rig reports the crossing ('slice'), a slash of light cuts the rail at that height.
 export default function RoadSection() {
   const root = useRef(null)
   const fill = useRef(null)
+  const cuts = useRef([])
 
   useEffect(() => {
     const el = root.current
@@ -80,7 +83,30 @@ export default function RoadSection() {
         )
       })
     }, el)
-    return () => ctx.revert()
+    // rail slices (a pool of two slash marks, alternated)
+    let n = 0
+    const timers = new Set()
+    const onShield = (e) => {
+      const d = e.detail || {}
+      if (d.type !== 'slice' || !Number.isFinite(d.y) || prefersReduced()) return
+      const c = cuts.current[n++ % cuts.current.length]
+      if (!c) return
+      c.style.top = `${d.y}px`
+      c.classList.remove('is-on')
+      void c.offsetWidth
+      c.classList.add('is-on')
+      const id = setTimeout(() => {
+        c.classList.remove('is-on')
+        timers.delete(id)
+      }, 900)
+      timers.add(id)
+    }
+    window.addEventListener(SHIELD_EVENT, onShield)
+    return () => {
+      window.removeEventListener(SHIELD_EVENT, onShield)
+      timers.forEach(clearTimeout)
+      ctx.revert()
+    }
   }, [])
 
   return (
@@ -104,8 +130,10 @@ export default function RoadSection() {
       </header>
 
       <ol className="ab-rail">
-        <span className="ab-rail-line" aria-hidden="true">
+        <span className="ab-rail-line" aria-hidden="true" data-anchor="about-rail">
           <span ref={fill} className="ab-rail-fill" />
+          <span className="ab-rail-cut" ref={(c) => (cuts.current[0] = c)} />
+          <span className="ab-rail-cut" ref={(c) => (cuts.current[1] = c)} />
         </span>
         {STEPS.map((s, i) => (
           <li key={s.date + s.tag} className={`ab-step ab-step--${i % 2 ? 'right' : 'left'}${s.current ? ' is-current' : ''}`} data-hit={`road-${i}`}>

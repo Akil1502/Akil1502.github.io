@@ -3,30 +3,32 @@ import * as THREE from 'three'
 import { useFrame } from '@react-three/fiber'
 
 // SLING-RING PORTALS — the page's signature move. Every hero arrives through a ring of sputtering orange sparks
-// that spins open in mid-air (one instanced, camera-facing quad per portal, polar-coordinate shader), while a
-// shared Points system flings hot sparks off each ring tangentially (the "steel-wool spin" look) with a little
-// gravity. The director writes `dir.portals[i] = { x, y, z, r, open }` every frame; open = 0 hides a portal.
+// that TEARS open in mid-air: first a jagged white-hot slash, which rips apart into a burning ring. Portals live
+// in real depth (some near the lens, some far behind the stage) and are oriented in 3D (they face the formation /
+// the camera at an angle, so near ones read as tilted ellipses). Through each ring you see the other side: a
+// tunnel in that hero's colour rushing toward you. A shared spark system flings hot sparks off each ring
+// tangentially and spits some straight out of the portal at the viewer, with a little gravity.
 //
-// Also here: SHOCKWAVES (instanced camera-facing rings fired by `dir.shocks`) and the token back-GLOWS (one
-// instanced billboard per token in its hero colour). Three draw calls for portals + sparks, one each for the rest.
+// The director writes `dir.portals[i] = { x, y, z, r, open, nx, ny, nz, color }` every frame; open = 0 hides it.
+// Also here: SHOCKWAVES (instanced camera-facing rings fired by `dir.shocks`) and the token back-GLOWS.
 
 export const PORTALS = 12
 
 const portalVert = /* glsl */ `
   attribute float aOpen;
   attribute float aSeed;
+  attribute vec3 aColor;
   varying vec2 vUv;
   varying float vOpen;
   varying float vSeed;
+  varying vec3 vColor;
   void main() {
     vUv = uv;
     vOpen = aOpen;
     vSeed = aSeed;
-    vec3 c = vec3(instanceMatrix[3]);
-    float s = length(vec3(instanceMatrix[0]));
-    vec4 mv = modelViewMatrix * vec4(c, 1.0);
-    mv.xy += position.xy * s * step(0.001, aOpen);
-    gl_Position = projectionMatrix * mv;
+    vColor = aColor;
+    vec3 p = position * step(0.001, aOpen);
+    gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(p, 1.0);
   }
 `
 const portalFrag = /* glsl */ `
@@ -34,6 +36,7 @@ const portalFrag = /* glsl */ `
   varying vec2 vUv;
   varying float vOpen;
   varying float vSeed;
+  varying vec3 vColor;
   float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
   // value noise, periodic in x (so it wraps cleanly around the ring)
   float pnoise(vec2 p, float per) {
@@ -51,9 +54,14 @@ const portalFrag = /* glsl */ `
   void main() {
     if (vOpen < 0.002) discard;
     vec2 p = (vUv - 0.5) * 2.0;
-    float r = length(p);
-    float a01 = atan(p.y, p.x) / 6.2831853 + 0.5;
-    float R = 0.6 * (0.25 + 0.75 * vOpen);
+    // TEAR: the ring starts as a squashed slit and rips open into a circle
+    float tear = smoothstep(0.0, 0.55, vOpen);
+    float squash = mix(0.03, 1.0, tear * tear * (3.0 - 2.0 * tear));
+    float jag = (pnoise(vec2(p.x * 7.0 + vSeed * 31.0, uTime * 11.0), 1000.0) - 0.5) * 0.16 * (1.0 - tear);
+    vec2 q = vec2(p.x, (p.y + jag) / squash);
+    float r = length(q);
+    float a01 = atan(q.y, q.x) / 6.2831853 + 0.5;
+    float R = 0.6 * (0.3 + 0.7 * vOpen);
     float spin = uTime * 0.55 + vSeed;
     float ar = fract(a01 + spin);
     // the burning band: thickness and heat vary around the ring
@@ -61,20 +69,33 @@ const portalFrag = /* glsl */ `
     float n2 = pnoise(vec2(ar * 46.0, uTime * 5.0), 46.0);
     float band = abs(r - R);
     float w = 0.018 + 0.03 * n1;
-    float core = smoothstep(w, 0.0, band);
-    float heat = exp(-band * 26.0) * (0.55 + 0.45 * n2);
+    float core = smoothstep(w, 0.0, band) * tear;
+    float heat = exp(-band * 26.0) * (0.55 + 0.45 * n2) * tear;
     // spark streaks flung outward and dragged round with the spin
     float st = pnoise(vec2(fract(ar + (r - R) * 0.35) * 60.0, (r - R) * 7.0 - uTime * 6.0), 60.0);
     float outward = smoothstep(R - 0.01, R + 0.02, r) * exp(-(r - R) * 5.0);
-    float streak = pow(st, 5.0) * outward * 2.6;
-    // faint glowing window inside the ring (the other side)
-    float window = smoothstep(R, R * 0.2, r) * 0.08;
+    float streak = pow(st, 5.0) * outward * 2.6 * tear;
+    // the slash itself (only while tearing): a crackling white-hot line
+    float crackle = 0.6 + 0.4 * pnoise(vec2(p.x * 30.0, uTime * 24.0), 1000.0);
+    float slash = smoothstep(0.035, 0.0, abs(p.y + jag)) * smoothstep(R * 1.25, R * 0.15, abs(p.x)) * (1.0 - tear) * crackle;
+    float slashGlow = exp(-abs(p.y + jag) * 18.0) * smoothstep(R * 1.4, 0.0, abs(p.x)) * (1.0 - tear) * 0.5;
+    // the other side: a tunnel in the hero's colour rushing toward the viewer
+    float inside = smoothstep(R, R * 0.8, r);
+    float depth = R / max(r, 0.03);
+    float tun = pnoise(vec2(a01 * 26.0 + vSeed * 9.0, depth * 1.4 - uTime * 2.6), 26.0);
+    tun = pow(tun, 3.0) * 1.6;
+    float rings = 0.5 + 0.5 * sin(depth * 5.0 - uTime * 7.0);
+    float centre = exp(-r / max(R, 0.05) * 3.2);
+    vec3 tunnel = vColor * (0.18 + tun * 0.9 + rings * 0.12) + vec3(1.0, 0.95, 0.85) * centre * 0.35;
+    float tunA = inside * tear * (0.35 + tun * 0.5 + centre * 0.4);
     vec3 hot = vec3(1.0, 0.93, 0.74);
     vec3 orange = vec3(1.0, 0.5, 0.1);
     vec3 ember = vec3(0.85, 0.18, 0.03);
-    vec3 col = orange * heat * 1.4 + hot * core * 1.6 + mix(orange, ember, clamp((r - R) * 3.0, 0.0, 1.0)) * streak + vec3(1.0, 0.55, 0.2) * window;
-    float alpha = clamp(heat + core + streak + window, 0.0, 1.0) * smoothstep(0.0, 0.25, vOpen);
-    alpha *= smoothstep(1.0, 0.86, r);
+    vec3 col = orange * heat * 1.4 + hot * core * 1.6 + mix(orange, ember, clamp((r - R) * 3.0, 0.0, 1.0)) * streak;
+    col += hot * slash * 2.2 + orange * slashGlow;
+    col += tunnel * tunA;
+    float alpha = clamp(heat + core + streak + slash + slashGlow + tunA, 0.0, 1.0) * smoothstep(0.0, 0.08, vOpen);
+    alpha *= smoothstep(1.0, 0.86, length(p));
     gl_FragColor = vec4(col, alpha);
   }
 `
@@ -84,6 +105,8 @@ const sparkVert = /* glsl */ `
   uniform float uPixelRatio;
   uniform vec4 uP[${PORTALS}];
   uniform float uR[${PORTALS}];
+  uniform vec3 uU[${PORTALS}];
+  uniform vec3 uV[${PORTALS}];
   attribute float aPortal;
   attribute float aAngle;
   attribute float aSpeed;
@@ -94,17 +117,25 @@ const sparkVert = /* glsl */ `
   void main() {
     int pi = int(aPortal + 0.5);
     vec4 P = uP[pi];
-    float R = uR[pi] * (0.25 + 0.75 * P.w);
+    vec3 U = uU[pi];
+    vec3 V = uV[pi];
+    vec3 N = cross(U, V);
+    float R = uR[pi] * (0.3 + 0.7 * P.w);
+    float tear = smoothstep(0.0, 0.55, P.w);
+    float squash = mix(0.03, 1.0, tear * tear * (3.0 - 2.0 * tear));
     float life = fract(uTime * aSpeed + aSeed);
     float ang = aAngle + uTime * 3.4 + life * 0.6;
     vec2 radial = vec2(cos(ang), sin(ang));
     vec2 tang = vec2(radial.y, -radial.x);
-    vec2 off = radial * R + (tang * 1.15 + radial * (0.25 + aSeed * 0.5)) * life * R * 0.9 + vec2(0.0, -1.0) * life * life * R * 0.8;
-    vec4 mv = modelViewMatrix * vec4(P.xyz, 1.0);
-    mv.xy += off;
+    vec2 off = radial * R + (tang * 1.15 + radial * (0.25 + aSeed * 0.5)) * life * R * 0.9;
+    off.y *= squash;
+    // a third of the sparks are spat straight out of the portal, toward the viewer side
+    float spit = step(0.66, fract(aSeed * 7.13)) * (0.6 + aSeed * 2.2);
+    vec3 wp = P.xyz + U * off.x + V * off.y + N * life * R * (0.25 + spit) - vec3(0.0, 1.0, 0.0) * life * life * R * 0.8;
+    vec4 mv = modelViewMatrix * vec4(wp, 1.0);
     gl_Position = projectionMatrix * mv;
     float on = step(0.02, P.w);
-    gl_PointSize = aSize * uPixelRatio * (28.0 / max(-mv.z, 1.0)) * (1.0 - life * 0.7) * on * (0.4 + 0.6 * P.w) * (0.6 + R * 0.6);
+    gl_PointSize = min(64.0, aSize * uPixelRatio * (28.0 / max(-mv.z, 0.6)) * (1.0 - life * 0.7) * on * (0.4 + 0.6 * P.w) * (0.6 + R * 0.6));
     vLife = life;
     vAlpha = (1.0 - life) * smoothstep(0.02, 0.3, P.w);
   }
@@ -121,29 +152,44 @@ const sparkFrag = /* glsl */ `
   }
 `
 
+const tmpM = new THREE.Matrix4()
 const tmp = new THREE.Object3D()
+const UP = new THREE.Vector3(0, 1, 0)
+const RIGHT = new THREE.Vector3(1, 0, 0)
+
+// Builds an orthonormal basis (u, v, n) from a portal normal, with v as close to world-up as possible.
+function basis(n, u, v) {
+  u.crossVectors(UP, n)
+  if (u.lengthSq() < 1e-5) u.crossVectors(RIGHT, n)
+  u.normalize()
+  v.crossVectors(n, u).normalize()
+}
 
 export function Portals({ dir, tier }) {
   const mesh = useRef()
+  const sparkRef = useRef()
   const sparksPer = tier === 'high' ? 110 : tier === 'medium' ? 60 : 28
-  const { geometry, material, openAttr } = useMemo(() => {
+  const { geometry, material, openAttr, colorAttr } = useMemo(() => {
     const g = new THREE.PlaneGeometry(1, 1)
     const open = new THREE.InstancedBufferAttribute(new Float32Array(PORTALS), 1)
     open.setUsage(THREE.DynamicDrawUsage)
     const seed = new Float32Array(PORTALS)
     for (let i = 0; i < PORTALS; i++) seed[i] = Math.random()
+    const color = new THREE.InstancedBufferAttribute(new Float32Array(PORTALS * 3).fill(1), 3)
     g.setAttribute('aOpen', open)
     g.setAttribute('aSeed', new THREE.InstancedBufferAttribute(seed, 1))
+    g.setAttribute('aColor', color)
     const m = new THREE.ShaderMaterial({
       vertexShader: portalVert,
       fragmentShader: portalFrag,
       transparent: true,
       depthWrite: false,
+      side: THREE.DoubleSide,
       blending: THREE.AdditiveBlending,
       toneMapped: false,
       uniforms: { uTime: { value: 0 } },
     })
-    return { geometry: g, material: m, openAttr: open }
+    return { geometry: g, material: m, openAttr: open, colorAttr: color }
   }, [])
 
   const sparks = useMemo(() => {
@@ -179,14 +225,32 @@ export function Portals({ dir, tier }) {
         uPixelRatio: { value: 1 },
         uP: { value: Array.from({ length: PORTALS }, () => new THREE.Vector4(0, 0, 0, 0)) },
         uR: { value: new Array(PORTALS).fill(0.5) },
+        uU: { value: Array.from({ length: PORTALS }, () => new THREE.Vector3(1, 0, 0)) },
+        uV: { value: Array.from({ length: PORTALS }, () => new THREE.Vector3(0, 1, 0)) },
       },
     })
     return { geometry: g, material: m }
   }, [sparksPer])
 
+  const work = useMemo(() => ({ n: new THREE.Vector3(), u: new THREE.Vector3(), v: new THREE.Vector3(), c: new THREE.Color(), colors: new Array(PORTALS).fill('') }), [])
+
   useEffect(() => {
     if (mesh.current) mesh.current.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
   }, [])
+  useEffect(
+    () => () => {
+      geometry.dispose()
+      material.dispose()
+    },
+    [geometry, material],
+  )
+  useEffect(
+    () => () => {
+      sparks.geometry.dispose()
+      sparks.material.dispose()
+    },
+    [sparks],
+  )
 
   useFrame((state) => {
     const d = dir.current
@@ -196,28 +260,52 @@ export function Portals({ dir, tier }) {
     sparks.material.uniforms.uPixelRatio.value = state.viewport.dpr
     const uP = sparks.material.uniforms.uP.value
     const uR = sparks.material.uniforms.uR.value
+    const uU = sparks.material.uniforms.uU.value
+    const uV = sparks.material.uniforms.uV.value
     if (!mesh.current) return
+    let colorDirty = false
+    let any = false
     for (let i = 0; i < PORTALS; i++) {
       const p = d.portals[i]
       const open = d.active ? p.open : 0
+      if (open > 0.001) any = true
       openAttr.array[i] = open
+      work.n.set(p.nx, p.ny, p.nz)
+      if (work.n.lengthSq() < 1e-6) work.n.set(0, 0, 1)
+      work.n.normalize()
+      basis(work.n, work.u, work.v)
       // quad half-size: the ring sits at 0.6 of it
+      const s = (p.r / 0.6) * 2
+      tmpM.makeBasis(work.u, work.v, work.n)
       tmp.position.set(p.x, p.y, p.z)
-      tmp.rotation.set(0, 0, 0)
-      tmp.scale.setScalar((p.r / 0.6) * 2)
+      tmp.quaternion.setFromRotationMatrix(tmpM)
+      tmp.scale.setScalar(s)
       tmp.updateMatrix()
       mesh.current.setMatrixAt(i, tmp.matrix)
       uP[i].set(p.x, p.y, p.z, open)
       uR[i] = p.r
+      uU[i].copy(work.u)
+      uV[i].copy(work.v)
+      if (work.colors[i] !== p.color) {
+        work.colors[i] = p.color
+        work.c.set(p.color || '#ff9a2e')
+        colorAttr.setXYZ(i, work.c.r, work.c.g, work.c.b)
+        colorDirty = true
+      }
     }
+    if (colorDirty) colorAttr.needsUpdate = true
     openAttr.needsUpdate = true
     mesh.current.instanceMatrix.needsUpdate = true
+    // nothing open: skip both draw calls entirely (but draw the first frames so both programs compile up front)
+    const show = any || d.frame <= 4
+    mesh.current.visible = show
+    if (sparkRef.current) sparkRef.current.visible = show
   })
 
   return (
     <>
       <instancedMesh ref={mesh} args={[geometry, material, PORTALS]} frustumCulled={false} renderOrder={5} />
-      <points geometry={sparks.geometry} material={sparks.material} frustumCulled={false} renderOrder={6} />
+      <points ref={sparkRef} geometry={sparks.geometry} material={sparks.material} frustumCulled={false} renderOrder={6} />
     </>
   )
 }
@@ -260,7 +348,7 @@ const shockFrag = /* glsl */ `
     gl_FragColor = vec4(mix(vColor, vec3(1.0), band * 0.35) * 1.6, a);
   }
 `
-export const SHOCKS = 10
+export const SHOCKS = 12
 export function Shockwaves({ dir }) {
   const mesh = useRef()
   const { geometry, material, lifeAttr } = useMemo(() => {
@@ -284,6 +372,13 @@ export function Shockwaves({ dir }) {
     mesh.current.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
     for (let i = 0; i < SHOCKS; i++) mesh.current.setColorAt(i, col.set('#ffffff'))
   }, [col])
+  useEffect(
+    () => () => {
+      geometry.dispose()
+      material.dispose()
+    },
+    [geometry, material],
+  )
   useFrame((state) => {
     const d = dir.current
     const t = state.clock.elapsedTime
@@ -360,6 +455,13 @@ export function TokenGlows({ dir, colors }) {
     if (mesh.current.instanceColor) mesh.current.instanceColor.needsUpdate = true
     mesh.current.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
   }, [colors])
+  useEffect(
+    () => () => {
+      geometry.dispose()
+      material.dispose()
+    },
+    [geometry, material],
+  )
   useFrame(() => {
     const d = dir.current
     if (!mesh.current) return

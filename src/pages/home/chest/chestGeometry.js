@@ -391,12 +391,27 @@ function centroid(p) {
 }
 
 // ------------------------------------------------------------------------------------------------ mesh accumulator
+// SUIT-UP GANTRY: every vertex also records the armour piece ("gantry group") it belongs to. -1 = static (the
+// under-suit and the reactor socket, which the nanites build); every other group flies in from off-screen and locks on.
+let CUR_G = -1
+const withG = (g, fn) => {
+  const prev = CUR_G
+  CUR_G = g
+  try {
+    return fn()
+  } finally {
+    CUR_G = prev
+  }
+}
+const fract = (x) => x - Math.floor(x)
+
 class Mesh {
   constructor() {
     this.pos = []
     this.nrm = []
     this.exp = []
     this.seam = []
+    this.grp = []
     this.idx = []
     this.n = 0
   }
@@ -405,6 +420,7 @@ class Mesh {
     this.nrm.push(N[0], N[1], N[2])
     this.exp.push(e[0], e[1], e[2], e[3])
     this.seam.push(seam)
+    this.grp.push(CUR_G)
     return this.n++
   }
   tri(a, b, c) {
@@ -764,6 +780,8 @@ function buildBody(m, Q) {
       m.tri(a, d, c)
     }
   orient(m, i0, m.idx.length)
+  m.top = m.top || []
+  m.top.push([i0, m.idx.length])
 }
 
 // ------------------------------------------------------------------------------------------------ the design
@@ -827,23 +845,50 @@ export function buildChest(quality = 'high') {
     const res = []
     for (const s of sides) {
       const ol = s ? mirrorF(list) : list
-      res.push(plate(M[mat], chartPair[s], ol, { explode: [explodeAmt, fwd], ...opt }, Q))
+      res.push(withG(opt.grp ? opt.grp[s] : CUR_G, () => plate(M[mat], chartPair[s], ol, { explode: [explodeAmt, fwd], ...opt }, Q)))
     }
     return res
   }
-  const single = (mat, list, opt, chart = cyl[0], explodeAmt = 0.3, fwd = 0.25) => plate(M[mat], chart, list, { explode: [explodeAmt, fwd], ...opt }, Q)
+  const single = (mat, list, opt, chart = cyl[0], explodeAmt = 0.3, fwd = 0.25) => withG(opt.grp ?? CUR_G, () => plate(M[mat], chart, list, { explode: [explodeAmt, fwd], ...opt }, Q))
+
+  // ---- gantry groups: launch order d (0 -> 1; lock time = d * ASM_D + ASM_F) and a world-space start vector, relative to
+  //      the piece's own rest position, or (cam) to the CAMERA, so those pieces come from behind the viewer and sweep
+  //      past the lens. big = impact weight at lock. Bottom-up, inside-out; the hero plates (pecs, pauldrons) last.
+  const groups = []
+  const G = (name, d, start, { cam = false, big = 0 } = {}) => {
+    groups.push({ name, d, start, cam, big, seed: fract(Math.sin((groups.length + 1) * 78.233) * 43758.5453) })
+    return groups.length - 1
+  }
+  const GG = {
+    back: [G('back-r', 0.0, [3.5, 1.6, -11]), G('back-l', 0.03, [-3.5, 1.6, -11])],
+    belt: [G('belt-r', 0.06, [5, -5.5, 1.5]), G('belt-l', 0.09, [-5, -5.5, 1.5])],
+    buckle: G('buckle', 0.12, [0, -6.5, 3]),
+    abs: [0, 1, 2, 3].map((k) => [G('ab' + k + 'r', 0.15 + (3 - k) * 0.045, [7.5, -2.2 + k * 0.5, 1.2 - k * 0.6]), G('ab' + k + 'l', 0.165 + (3 - k) * 0.045, [-7.5, -2.0 + k * 0.5, 1.0 - k * 0.6])]),
+    keel: G('keel', 0.33, [0, -6.5, 4.5]),
+    // ribs[0] = upper row … ribs[2] = lower row; the lower rows launch first
+    ribs: [0, 1, 2].map((j) => [G('rib' + j + 'r', 0.38 - j * 0.04, [8.5, 0.6 - j * 1.1, -1.5]), G('rib' + j + 'l', 0.4 - j * 0.04, [-8.5, 0.4 - j * 1.1, -1.5])]),
+    lats: [G('lat-r', 0.42, [7, 3, -4]), G('lat-l', 0.44, [-7, 3, -4])],
+    pecU: [G('pecu-r', 0.46, [4.5, 4.5, -6]), G('pecu-l', 0.48, [-4.5, 4.5, -6])],
+    sternum: G('sternum', 0.5, [0, 7.5, 2.5]),
+    pec: [G('pec-r', 0.56, [1.3, -0.9, 0.6], { cam: true, big: 0.26 }), G('pec-l', 0.63, [-1.5, -0.6, 0.7], { cam: true, big: 0.26 })],
+    collar: [G('collar-r', 0.69, [3, 7.5, 1]), G('collar-l', 0.7, [-3, 7.5, 1])],
+    yoke: [G('yoke-r', 0.73, [2.2, 8, -3]), G('yoke-l', 0.74, [-2.2, 8, -3])],
+    gorget: G('gorget', 0.79, [0, 9.5, 0.5], { big: 0.14 }),
+    // pauldrons: the viewer's left one swings in from the far left; the right one (the final lock) from behind the camera
+    pauldron: [G('pauldron-r', 0.95, [1.2, 0.95, 0.5], { cam: true, big: 0.34 }), G('pauldron-l', 0.86, [-7.5, 5, 2.5], { big: 0.3 })],
+  }
 
   // ---- pectorals: broad, flat-sculpted candy-red shells on a gold under-layer, from the bezel out to the armpit
   const P_IN = F(0.085, 0.755, 0.025) // top inner corner (beside the sternum ridge)
   const P_TOP = F(0.34, 0.73, 0.1)
   const P_SH = F(0.69, 0.63, 0.08) // shoulder corner (tucked under the pauldron)
   const pecPts = [BZ(72, 0.012), P_IN, P_TOP, P_SH, Cy(0.99, 0.48, 0.08), Cy(0.95, 0.22, 0.1), F(0.47, 0.1, 0.12), F(0.31, 0.05, 0.03), BZ(-34, 0.012), ...arc(-34, 72).slice(1, -1)]
-  pair('gold', pecPts, { ...GOLD, T: 0.014, cham: [0.012, 0.004], crown: 0.008, crownW: 0.18, seam: 1 }, cyl, 0.3)
-  const pecs = pair('red', pecPts, { ...RED, gap: 0.018 + TRIM, lift: 0.02, T: 0.02, crown: 0.018, crownW: 0.2, seam: 0, extra: PEC_SHELF }, cyl, 0.4)
+  pair('gold', pecPts, { ...GOLD, T: 0.014, cham: [0.012, 0.004], crown: 0.008, crownW: 0.18, seam: 1, grp: GG.pecU }, cyl, 0.3)
+  const pecs = pair('red', pecPts, { ...RED, gap: 0.018 + TRIM, lift: 0.02, T: 0.02, crown: 0.018, crownW: 0.2, seam: 0, extra: PEC_SHELF, grp: GG.pec }, cyl, 0.4)
 
   // ---- sternum: a gold ridge between the pecs above the bezel, and a keel below it pointing down into the abs
-  single('gold', [...arc(72, 108), F(-0.085, 0.755, 0.025), F(0, 0.8, 0.03), F(0.085, 0.755, 0.025)], { ...GOLD, crown: 0, extra: RIDGE(0.1, 0.028) }, cyl[0], 0.34)
-  single('gold', [...arc(-146, -34), F(0.31, 0.05, 0.03), F(0.22, -0.08, 0.04), F(0, -0.2, 0.03), F(-0.22, -0.08, 0.04), F(-0.31, 0.05, 0.03)], { ...GOLD, crown: 0.004, extra: RIDGE(0.32, 0.034) }, cyl[0], 0.26, 0.3)
+  single('gold', [...arc(72, 108), F(-0.085, 0.755, 0.025), F(0, 0.8, 0.03), F(0.085, 0.755, 0.025)], { ...GOLD, crown: 0, extra: RIDGE(0.1, 0.028), grp: GG.sternum }, cyl[0], 0.34)
+  single('gold', [...arc(-146, -34), F(0.31, 0.05, 0.03), F(0.22, -0.08, 0.04), F(0, -0.2, 0.03), F(-0.22, -0.08, 0.04), F(-0.31, 0.05, 0.03)], { ...GOLD, crown: 0.004, extra: RIDGE(0.32, 0.034), grp: GG.keel }, cyl[0], 0.26, 0.3)
 
   // ---- abdominals: four tapering gold chevron rows, each split down the middle (eight sculpted segments)
   const E = [
@@ -862,23 +907,23 @@ export function buildChest(quality = 'high') {
       const botE = [F(sx * E[k + 1][0], E[k + 1][1], 0.03), F(0, MID[k + 1], 0.02)]
       const c = centre3([...topE, ...botE])
       const amt = 0.3 + k * 0.08
-      abs.push(single('gold', [...topE, ...botE], { ...GOLD, crown: 0.009, crownW: 0.1, phase: 0.5 + k * 0.1, explode: null, exp: radial(c, amt, 0.35, [sx * 0.05, 0, 0]) }))
+      abs.push(single('gold', [...topE, ...botE], { ...GOLD, crown: 0.009, crownW: 0.1, phase: 0.5 + k * 0.1, explode: null, exp: radial(c, amt, 0.35, [sx * 0.05, 0, 0]), grp: GG.abs[k][s] }))
     }
   }
 
   // ---- side-rib plates (red): under the pecs and round the flank; a diagonal seam splits ribs / obliques (the V)
-  const ribs = pair('red', [F(0.31, 0.05, 0.02), F(0.47, 0.1, 0.1), Cy(0.95, 0.22, 0.04), Cy(1.3, 0.24, 0.04), Cy(1.3, 0.06, 0.03), F(0.335, -0.2, 0.02)], { ...RED, crown: 0.014, crownW: 0.12 }, cyl, 0.42, 0.12)
-  pair('red', [F(0.335, -0.2, 0.02), Cy(1.3, 0.06, 0.03), Cy(1.3, -0.12, 0.04), F(0.325, -0.42, 0.02)], { ...RED, crown: 0.012, crownW: 0.1 }, cyl, 0.45, 0.12)
-  pair('red', [F(0.325, -0.42, 0.02), Cy(1.3, -0.12, 0.03), Cy(1.22, -0.9, 0.05), F(0.26, -0.9, 0.03), F(0.3, -0.64, 0)], { ...RED, crown: 0.014, crownW: 0.14 }, cyl, 0.48, 0.12)
+  const ribs = pair('red', [F(0.31, 0.05, 0.02), F(0.47, 0.1, 0.1), Cy(0.95, 0.22, 0.04), Cy(1.3, 0.24, 0.04), Cy(1.3, 0.06, 0.03), F(0.335, -0.2, 0.02)], { ...RED, crown: 0.014, crownW: 0.12, grp: GG.ribs[0] }, cyl, 0.42, 0.12)
+  pair('red', [F(0.335, -0.2, 0.02), Cy(1.3, 0.06, 0.03), Cy(1.3, -0.12, 0.04), F(0.325, -0.42, 0.02)], { ...RED, crown: 0.012, crownW: 0.1, grp: GG.ribs[1] }, cyl, 0.45, 0.12)
+  pair('red', [F(0.325, -0.42, 0.02), Cy(1.3, -0.12, 0.03), Cy(1.22, -0.9, 0.05), F(0.26, -0.9, 0.03), F(0.3, -0.64, 0)], { ...RED, crown: 0.014, crownW: 0.14, grp: GG.ribs[2] }, cyl, 0.48, 0.12)
   // lat slats under the arm
-  pair('red', [Cy(0.99, 0.48, 0.02), Cy(1.3, 0.58, 0.03), Cy(1.3, 0.41, 0.03), Cy(0.97, 0.35, 0.02)], { ...RED, crown: 0.008 }, cyl, 0.46, 0.0)
-  pair('red', [Cy(0.97, 0.35, 0.02), Cy(1.3, 0.41, 0.03), Cy(1.3, 0.24, 0.03), Cy(0.95, 0.22, 0.02)], { ...RED, crown: 0.008 }, cyl, 0.5, 0.0)
+  pair('red', [Cy(0.99, 0.48, 0.02), Cy(1.3, 0.58, 0.03), Cy(1.3, 0.41, 0.03), Cy(0.97, 0.35, 0.02)], { ...RED, crown: 0.008, grp: GG.lats }, cyl, 0.46, 0.0)
+  pair('red', [Cy(0.97, 0.35, 0.02), Cy(1.3, 0.41, 0.03), Cy(1.3, 0.24, 0.03), Cy(0.95, 0.22, 0.02)], { ...RED, crown: 0.008, grp: GG.lats }, cyl, 0.5, 0.0)
   // back plates
-  pair('red', [Cy(1.3, 0.66), Cy(1.878, 0.7), Cy(1.878, -0.12, 0.05), Cy(1.3, -0.12)], { ...RED, crown: 0.02, crownW: 0.15, radius: 0.06 }, cyl, 0.36, -0.6)
-  pair('red', [Cy(1.3, -0.12), Cy(1.878, -0.12), Cy(1.878, -0.9, 0.05), Cy(1.22, -0.9, 0.05)], { ...RED, crown: 0.016, crownW: 0.15, radius: 0.06 }, cyl, 0.36, -0.6)
+  pair('red', [Cy(1.3, 0.66), Cy(1.878, 0.7), Cy(1.878, -0.12, 0.05), Cy(1.3, -0.12)], { ...RED, crown: 0.02, crownW: 0.15, radius: 0.06, grp: GG.back }, cyl, 0.36, -0.6)
+  pair('red', [Cy(1.3, -0.12), Cy(1.878, -0.12), Cy(1.878, -0.9, 0.05), Cy(1.22, -0.9, 0.05)], { ...RED, crown: 0.016, crownW: 0.15, radius: 0.06, grp: GG.back }, cyl, 0.36, -0.6)
 
   // ---- belt (gunmetal segments) + front buckle (gold)
-  single('gold', [[-0.15, -0.922, 0.02], [0.15, -0.922, 0.02], [0.12, -1.085, 0.03], [-0.12, -1.085, 0.03]], { ...GOLD, T: 0.03, crown: 0.01 }, cyl[0], 0.4, 0.4)
+  single('gold', [[-0.15, -0.922, 0.02], [0.15, -0.922, 0.02], [0.12, -1.085, 0.03], [-0.12, -1.085, 0.03]], { ...GOLD, T: 0.03, crown: 0.01, grp: GG.buckle }, cyl[0], 0.4, 0.4)
   for (const s of sides) {
     const segs = [
       [0.155, 0.6],
@@ -893,15 +938,15 @@ export function buildChest(quality = 'high') {
         [b, -1.085],
         [a, -1.085],
       ].map(([u, v]) => [u, v, 0.02])
-      plate(M.gun, cyl[s], ol, { ...GUN, T: 0.024, explode: [0.4, 0.1, [0, -0.12, 0]] }, Q)
+      withG(GG.belt[s], () => plate(M.gun, cyl[s], ol, { ...GUN, T: 0.024, explode: [0.4, 0.1, [0, -0.12, 0]] }, Q))
     }
   }
 
   // ---- collarbones (gunmetal) + yoke over the trapezius (red), top-down chart; the gorget sits on both
   const GR = 0.3 // gorget base radius (around the neck axis at z = ZA − 0.03)
   const gz = (x) => -(ZA - 0.03) - Math.sqrt(Math.max(0, GR * GR - x * x)) // top-chart v of the gorget's front edge
-  pair('gun', [{ P: P_IN.P, r: 0.015 }, { P: P_TOP.P, r: 0.06 }, { P: P_SH.P, r: 0.05 }, [0.7, 0.44, 0.03], [0.36, 0.385, 0.03], [0.24, gz(0.24), 0], [0.16, gz(0.16), 0], [0.095, gz(0.095), 0.015]], { ...GUN, T: 0.022, crown: 0.012, crownW: 0.05, radius: 0.03 }, top, 0.34, 0.0)
-  pair('red', [[0.25, 0.4, 0.02], [0.36, 0.385, 0.03], [0.7, 0.44, 0.05], [0.62, 0.745, 0.06], [0.25, 0.745, 0.04], [0.3, 0.56, 0.02]], { ...RED, crown: 0.012, crownW: 0.1, radius: 0.04 }, top, 0.4, -0.15)
+  pair('gun', [{ P: P_IN.P, r: 0.015 }, { P: P_TOP.P, r: 0.06 }, { P: P_SH.P, r: 0.05 }, [0.7, 0.44, 0.03], [0.36, 0.385, 0.03], [0.24, gz(0.24), 0], [0.16, gz(0.16), 0], [0.095, gz(0.095), 0.015]], { ...GUN, T: 0.022, crown: 0.012, crownW: 0.05, radius: 0.03, grp: GG.collar }, top, 0.34, 0.0)
+  pair('red', [[0.25, 0.4, 0.02], [0.36, 0.385, 0.03], [0.7, 0.44, 0.05], [0.62, 0.745, 0.06], [0.25, 0.745, 0.04], [0.3, 0.56, 0.02]], { ...RED, crown: 0.012, crownW: 0.1, radius: 0.04, grp: GG.yoke }, top, 0.4, -0.15)
 
   // ---- reactor socket: a deep machined well, so the reactor sits recessed (and can tilt a little without poking
   //      out): gold outer collar with a chamfered crown · groove with copper coil teeth · chrome lip running down
@@ -930,11 +975,13 @@ export function buildChest(quality = 'high') {
   const NC = [0, 0, ZA - 0.03]
   const nA = norm([0, 1, -0.06])
   const gExp = [0, 0.3, -0.04]
-  lathe(M.gun, [[GR + 0.004, 0.62], [GR + 0.008, 0.7], [GR + 0.012, 0.77], [GR + 0.008, 0.82], [GR - 0.006, 0.836], [GR - 0.014, 0.838]], NC, nA, Q.lathe, gExp, 0.3, { smoothAll: false })
-  lathe(M.gold, [[GR - 0.012, 0.838], [GR - 0.004, 0.846], [GR - 0.006, 0.862], [GR - 0.016, 0.867]], NC, nA, Q.lathe, gExp, 0.3)
-  lathe(M.gun, [[GR - 0.02, 0.867], [GR - 0.022, 0.892], [GR - 0.012, 0.922], [GR - 0.018, 0.94], [GR - 0.036, 0.946], [GR - 0.054, 0.94], [GR - 0.06, 0.926]], NC, nA, Q.lathe, [0, 0.34, -0.04], 0.35)
-  lathe(M.under, [[GR - 0.06, 0.926], [0.19, 0.919], [0.0, 0.915]], NC, nA, Q.lathe, [0, 0.38, -0.04], 0.4)
-  lathe(M.glow, [[0.214, 0.927], [0.204, 0.931], [0.19, 0.924]], NC, nA, Q.lathe, [0, 0.38, -0.04], 0.4)
+  withG(GG.gorget, () => {
+    lathe(M.gun, [[GR + 0.004, 0.62], [GR + 0.008, 0.7], [GR + 0.012, 0.77], [GR + 0.008, 0.82], [GR - 0.006, 0.836], [GR - 0.014, 0.838]], NC, nA, Q.lathe, gExp, 0.3, { smoothAll: false })
+    lathe(M.gold, [[GR - 0.012, 0.838], [GR - 0.004, 0.846], [GR - 0.006, 0.862], [GR - 0.016, 0.867]], NC, nA, Q.lathe, gExp, 0.3)
+    lathe(M.gun, [[GR - 0.02, 0.867], [GR - 0.022, 0.892], [GR - 0.012, 0.922], [GR - 0.018, 0.94], [GR - 0.036, 0.946], [GR - 0.054, 0.94], [GR - 0.06, 0.926]], NC, nA, Q.lathe, [0, 0.34, -0.04], 0.35)
+    lathe(M.under, [[GR - 0.06, 0.926], [0.19, 0.919], [0.0, 0.915]], NC, nA, Q.lathe, [0, 0.38, -0.04], 0.4)
+    lathe(M.glow, [[0.214, 0.927], [0.204, 0.931], [0.19, 0.924]], NC, nA, Q.lathe, [0, 0.38, -0.04], 0.4)
+  })
 
   // ---- pauldrons: a lobster-tail stack of curved bands that runs from the yoke over the top of the shoulder and down
   //      its outside — a broad red cap band, a thin gold trim, then three red lames, each tucked under the one above.
@@ -977,7 +1024,7 @@ export function buildChest(quality = 'high') {
       const sx = s ? -1 : 1
       const dirOut = norm([sx * (0.8 + k * 0.12), 0.6 - k * 0.3, 0.14])
       const amt = 0.34 + k * 0.08
-      const res = plate(M[L.mat], ch, ol, { T: L.T, h0: 0.008, bevel: L.bevel, cham: L.cham, crown: L.crown, crownW: L.crownW ?? 0.1, wall: 0.024, gap: 0, radius: 0.02, back: true, extra: spine, exp: [dirOut[0] * amt, dirOut[1] * amt, dirOut[2] * amt], phase: 0.2 + k * 0.1 }, Q)
+      const res = withG(GG.pauldron[s], () => plate(M[L.mat], ch, ol, { T: L.T, h0: 0.008, bevel: L.bevel, cham: L.cham, crown: L.crown, crownW: L.crownW ?? 0.1, wall: 0.024, gap: 0, radius: 0.02, back: true, extra: spine, exp: [dirOut[0] * amt, dirOut[1] * amt, dirOut[2] * amt], phase: 0.2 + k * 0.1 }, Q))
       if (k === 0) caps.push(res)
     })
   }
@@ -1010,18 +1057,64 @@ export function buildChest(quality = 'high') {
     a.p = a.p.map((v) => v * S)
     a.e = a.e.map((v) => v * S)
   }
+  // ---- gantry: each group's pivot (vertex centroid, stage units) and mean explode direction
+  const acc = groups.map(() => [0, 0, 0, 0, 0, 0, 0])
+  for (const m of Object.values(M)) {
+    for (let v = 0; v < m.n; v++) {
+      const g = m.grp[v]
+      if (g < 0) continue
+      const a = acc[g]
+      a[0] += m.pos[v * 3]
+      a[1] += m.pos[v * 3 + 1]
+      a[2] += m.pos[v * 3 + 2]
+      a[3] += m.exp[v * 4]
+      a[4] += m.exp[v * 4 + 1]
+      a[5] += m.exp[v * 4 + 2]
+      a[6]++
+    }
+  }
+  const pieces = groups.map((g, i) => {
+    const a = acc[i]
+    const n = Math.max(1, a[6])
+    const e = norm([a[3] / n, a[4] / n, a[5] / n + 1e-4])
+    return { name: g.name, d: g.d, big: g.big, cam: g.cam, c: [a[0] / n, a[1] / n, a[2] / n], n: e }
+  })
   const out = {}
   for (const [k, m] of Object.entries(M)) {
+    // aFly: xyz = world-space start vector, w = launch order (−1 = static) · aPiv: xyz = pivot, w = spin seed (+2 = the
+    // start vector is relative to the camera)
+    const aFly = new Float32Array(m.n * 4)
+    const aPiv = new Float32Array(m.n * 4)
+    for (let v = 0; v < m.n; v++) {
+      const g = m.grp[v]
+      const o = v * 4
+      if (g < 0) {
+        aFly[o + 3] = -1
+        continue
+      }
+      const G0 = groups[g]
+      const c = pieces[g].c
+      aFly[o] = G0.start[0]
+      aFly[o + 1] = G0.start[1]
+      aFly[o + 2] = G0.start[2]
+      aFly[o + 3] = G0.d
+      aPiv[o] = c[0]
+      aPiv[o + 1] = c[1]
+      aPiv[o + 2] = c[2]
+      aPiv[o + 3] = G0.seed * 0.98 + (G0.cam ? 2 : 0)
+    }
     out[k] = {
       position: new Float32Array(m.pos),
       normal: new Float32Array(m.nrm),
       aExp: new Float32Array(m.exp),
       aSeam: new Float32Array(m.seam),
+      aFly,
+      aPiv,
       index: m.n > 65535 ? new Uint32Array(m.idx) : new Uint16Array(m.idx),
       top: (m.top || []).map((r) => r.slice()),
     }
   }
-  return { meshes: out, anchors }
+  return { meshes: out, anchors, pieces }
 }
 
 export function cylP(u, v) {
@@ -1032,12 +1125,8 @@ export function cylP(u, v) {
 }
 
 // Nanite targets: area-weighted samples over the plates' top surfaces, with their reveal delay and paint.
-const SWARM = [
-  ['red', [0.64, 0.03, 0.05]],
-  ['gold', [0.88, 0.62, 0.22]],
-  ['gun', [0.2, 0.21, 0.24]],
-  ['chrome', [0.76, 0.78, 0.82]],
-]
+// The swarm builds the under-suit (the armour plates then fly in on the gantry and lock on over it).
+const SWARM = [['under', [0.13, 0.14, 0.17]]]
 export function sampleSwarm(data, count) {
   const tris = []
   let total = 0

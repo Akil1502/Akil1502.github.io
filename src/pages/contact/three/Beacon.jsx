@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { useFrame } from '@react-three/fiber'
 import { simplex3D, curlNoise } from '../../../three/shaders/noise.glsl.js'
+import { useDispose } from './useDispose'
 
 // THE BEACON — the gold assembly point the whole team converges on. Built in world units (ring radius 1 at
 // scale 1) and posed every frame by the director (dir.stage: position, tilt, orbit, scale, power, hover…):
@@ -115,6 +116,7 @@ function Vortex({ dir, count }) {
     })
     return { geometry: g, material: m }
   }, [count])
+  useDispose(geometry, material)
   useFrame((state, dtRaw) => {
     const s = dir.current.stage
     const dt = Math.min(dtRaw, 0.05)
@@ -181,6 +183,7 @@ function Rays({ dir, count = 12, length = 2.6, width = 0.2 }) {
     })
     return { geometry: g, material: m, seeds: s }
   }, [count])
+  useDispose(geometry, material)
   useEffect(() => {
     if (mesh.current) mesh.current.instanceMatrix.setUsage(THREE.DynamicDrawUsage)
   }, [])
@@ -364,6 +367,7 @@ export default function Beacon({ dir, tier, sockets }) {
     g.translate(0, 0.5, 0)
     return g
   }, [])
+  useDispose(redGlow, coreGlow, floorMat, pillarMat, pillarGeo)
   const socketColors = useMemo(() => sockets.map((c) => new THREE.Color(c)), [sockets])
   const dimSocket = useMemo(() => new THREE.Color('#5a4a2a'), [])
   const sc = useMemo(() => new THREE.Color(), [])

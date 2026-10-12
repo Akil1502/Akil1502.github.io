@@ -1069,3 +1069,95 @@ html.no-webgl .xp-rail-fill {
     font-size: 0.74rem;
   }
 }
+
+/* =====================================================================
+   LASER VAULT overlay — the gates the camera dives through cross OVER
+   the copy here (geometry written per frame by three/LaserVault.jsx).
+   Hidden at rest (visibility toggled by the 3D layer), never interactive.
+   ===================================================================== */
+.xp-lasers {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 6;
+  pointer-events: none;
+  overflow: hidden;
+  visibility: hidden;
+  contain: strict;
+}
+.xp-lz-beam {
+  --w: 1;
+  opacity: 0;
+}
+.xp-lz-beam line {
+  fill: none;
+  stroke-linecap: round;
+}
+.xp-lz-beam .g {
+  stroke: rgba(255, 24, 52, 0.16);
+  stroke-width: calc(var(--w) * 14px);
+}
+.xp-lz-beam .b {
+  stroke: rgba(255, 36, 66, 0.75);
+  stroke-width: calc(var(--w) * 3px);
+}
+.xp-lz-beam .c {
+  stroke: #ffe2e6;
+  stroke-width: calc(var(--w) * 0.9px);
+}
+.xp-lz-beam.is-hot .g {
+  stroke: rgba(255, 60, 90, 0.28);
+}
+.xp-lz-beam.is-hot .c {
+  stroke: #ffffff;
+}
+.xp-lz-flash {
+  fill: #ff1435;
+  opacity: 0;
+}
+.xp-lz-ring {
+  fill: none;
+  stroke: #ff3a58;
+  stroke-width: 1.5px;
+  opacity: 0;
+}
+
+/* =====================================================================
+   MATERIALISE — a sheet is wiped on behind a scan front (in step with
+   its 3D hologram), with interference lines and a chromatic split that
+   settle out. --rev (0 → 1.2) is driven by GSAP; at rest no mask at all.
+   ===================================================================== */
+.xp-sheet.is-mat {
+  -webkit-mask-image: linear-gradient(180deg, #000 calc(var(--rev, 1) * 100% - 12%), rgba(0, 0, 0, 0.35) calc(var(--rev, 1) * 100% - 3%), transparent calc(var(--rev, 1) * 100% + 2%));
+  mask-image: linear-gradient(180deg, #000 calc(var(--rev, 1) * 100% - 12%), rgba(0, 0, 0, 0.35) calc(var(--rev, 1) * 100% - 3%), transparent calc(var(--rev, 1) * 100% + 2%));
+  text-shadow:
+    -1.5px 0 rgba(255, 30, 60, 0.55),
+    1.5px 0 rgba(120, 190, 255, 0.4);
+}
+.xp-sheet::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  background:
+    linear-gradient(180deg, transparent calc(var(--rev, 1) * 100% - 4%), rgba(255, 210, 216, 0.55) calc(var(--rev, 1) * 100% - 0.4%), transparent calc(var(--rev, 1) * 100% + 0.4%)),
+    repeating-linear-gradient(0deg, rgba(255, 40, 70, 0.13) 0 1px, transparent 1px 4px);
+  opacity: 0;
+  transition: opacity 0.7s var(--ease-out);
+}
+.xp-sheet.is-mat::after {
+  opacity: 1;
+  transition: none;
+  animation: xp-holo-flicker 0.16s steps(2, end) infinite;
+}
+@keyframes xp-holo-flicker {
+  50% {
+    filter: brightness(1.6);
+    transform: translateX(1px);
+  }
+}
+.xp-sheet {
+  transition: text-shadow 0.6s var(--ease-out);
+}

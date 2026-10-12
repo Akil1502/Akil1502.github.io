@@ -4,13 +4,71 @@
 // (energy pulsing outward from the reactor through every panel gap) and the circuitry traces for the exploded view.
 import * as THREE from 'three'
 import { armorUniforms } from '../three/armor.js'
-import { chestDelayGLSL, NANO_D, NANO_F, REACTOR } from './chestField.js'
+import { chestDelayGLSL, NANO_D, NANO_F, REACTOR, ASM_D, ASM_F, ASM_END } from './chestField.js'
 
 export const chestUniforms = {
   uExplode: { value: 0 },
   uPower: { value: 0 }, // seam glow (lamp strike × hover/blink flare)
   uRim: { value: 1 }, // silhouette rim (follows the stage's light level)
+  uAsm: { value: ASM_END }, // SUIT-UP GANTRY progress (0 = every plate off-screen … 1 = all locked … ASM_END = cooled)
+  uRattle: { value: 0 }, // scroll-speed rattle of the plates
+  uCursor: { value: new THREE.Vector3(0, 0, 9) }, // cursor ray at the chest (armour space): plates near it lift away
+  uPush: { value: 0 },
+  uUnderGlow: { value: 0 }, // the under-suit's circuitry runs live while the gantry bolts the plates on
 }
+
+// SUIT-UP GANTRY flight (vertex stage). Every armour piece carries aFly (xyz = world-space start vector, w = launch
+// order, −1 = static under-suit / socket) and aPiv (xyz = pivot, w = spin seed, +2 = start vector is relative to the
+// camera). In flight a piece spins down while it swoops from its start to a staging point out along its explode vector
+// (ease-out; camera-born pieces ease in-out so they linger in front of the lens), holds, then slams home (ease-in).
+// Before launch its vertices collapse outside the clip volume (no fragments at all). Rigid: offsets are taken at the
+// pivot. Past ASM_END the whole thing is one uniform branch.
+const f3 = (v) => v.toFixed(4)
+const flyGLSL = /* glsl */ `
+attribute vec4 aFly;
+attribute vec4 aPiv;
+uniform float uAsm;
+varying float vStatic;
+varying float vHeat;
+mat3 flyRotAxis(vec3 a, float ang) {
+  float s = sin(ang); float c = cos(ang); float oc = 1.0 - c;
+  return mat3(oc*a.x*a.x + c, oc*a.x*a.y + a.z*s, oc*a.z*a.x - a.y*s,
+              oc*a.x*a.y - a.z*s, oc*a.y*a.y + c, oc*a.y*a.z + a.x*s,
+              oc*a.z*a.x + a.y*s, oc*a.y*a.z - a.x*s, oc*a.z*a.z + c);
+}
+struct Fly { float on; float ea; float stage; float heat; mat3 R; };
+Fly chestFly() {
+  Fly f;
+  f.on = 0.0; f.ea = 1.0; f.stage = 0.0; f.heat = 0.0; f.R = mat3(1.0);
+  if (aFly.w < 0.0 || uAsm >= ${f3(ASM_END)}) return f;
+  float fk = (uAsm - aFly.w * ${f3(ASM_D)}) / ${f3(ASM_F)};
+  float k = clamp(fk, 0.0, 1.0);
+  float ka = clamp(k / 0.7, 0.0, 1.0);
+  bool camP = aPiv.w >= 2.0;
+  float seed = fract(aPiv.w);
+  f.on = 1.0;
+  f.ea = camP ? ka * ka * (3.0 - 2.0 * ka) : 1.0 - pow(1.0 - ka, 3.0);
+  float kb = clamp((k - 0.76) / 0.24, 0.0, 1.0);
+  f.stage = 1.0 - kb * kb * kb;
+  float om = 1.0 - f.ea;
+  vec3 ax = normalize(vec3(sin(seed * 37.0), cos(seed * 53.0), sin(seed * 91.0 + 1.3)) + 0.001);
+  f.R = flyRotAxis(ax, om * om * (camP ? 1.6 : 3.0 + seed * 6.0));
+  float since = (fk - 1.0) * ${f3(ASM_F)};
+  f.heat = om * 0.3 + (since >= 0.0 ? exp(-since * 14.0) * 1.7 : 0.0);
+  return f;
+}
+vec3 chestFlyOffset(Fly f) {
+  if (f.on < 0.5 || f.ea >= 1.0) return vec3(0.0);
+  vec3 pivW = (modelMatrix * vec4(aPiv.xyz, 1.0)).xyz;
+  vec3 path = (aPiv.w >= 2.0 ? cameraPosition : pivW) + aFly.xyz - pivW;
+  vec3 bow = normalize(cross(path, vec3(0.0, 0.0, 1.0)) + vec3(0.0, 0.001, 0.0));
+  float side = fract(aPiv.w) > 0.5 ? 1.0 : -1.0;
+  // far pieces swoop in on a bowed path; camera-born ones fly almost straight, so they cross the frame (not leave it)
+  float bowK = aPiv.w >= 2.0 ? 0.025 : 0.16;
+  return path * (1.0 - f.ea) + bow * side * length(path) * bowK * sin(3.14159 * f.ea);
+}
+bool chestUnlaunched() { return aFly.w >= 0.0 && uAsm <= aFly.w * ${f3(ASM_D)}; }
+`
 
 const R3 = `vec3(${REACTOR.map((v) => v.toFixed(3)).join(', ')})`
 
@@ -30,6 +88,15 @@ const lightsKnee = THREE.ShaderChunk.lights_fragment_begin.replace(
   'getPointLightInfo( pointLight, geometryPosition, directLight );\n\t\tdirectLight.color = chestKnee( directLight.color );',
 )
 
+// shared by the lit armour and the glow parts: explode (diagnostic) + gantry staging + cursor lift + scroll rattle
+const offsetGLSL = /* glsl */ `
+vec3 chestOffset(Fly fly) {
+  float brth = 1.0 + 0.045 * sin(uTime * 1.6 + aExp.w * 6.2832) * uExplode;
+  vec3 dc = aPiv.xyz - uCursor;
+  float lift = uPush * exp(-dot(dc, dc) * 4.0);
+  float rat = uRattle * (0.6 + 0.4 * sin(uTime * 41.0 + aExp.w * 37.0));
+  return aExp.xyz * (uExplode * brth + fly.stage * 1.35 + lift + rat);
+}`
 const vertPatch = (shader) => {
   shader.vertexShader = shader.vertexShader
     .replace(
@@ -39,18 +106,40 @@ attribute vec4 aExp;
 attribute float aSeam;
 uniform float uExplode;
 uniform float uTime;
+uniform float uRattle;
+uniform vec3 uCursor;
+uniform float uPush;
 varying vec3 vHelm;
 varying vec3 vObjN;
-varying float vSeam;`,
+varying float vSeam;
+${flyGLSL}
+${offsetGLSL}`,
+    )
+    .replace(
+      '#include <beginnormal_vertex>',
+      `Fly fly = chestFly();
+vec3 objectNormal = fly.R * vec3( normal );
+#ifdef USE_TANGENT
+vec3 objectTangent = fly.R * vec3( tangent.xyz );
+#endif`,
     )
     .replace(
       '#include <begin_vertex>',
-      `#include <begin_vertex>
+      `vec3 transformed = fly.R * (position - aPiv.xyz) + aPiv.xyz;
 vHelm = position;
 vObjN = normal;
 vSeam = aSeam;
-float brth = 1.0 + 0.045 * sin(uTime * 1.6 + aExp.w * 6.2832) * uExplode;
-transformed += aExp.xyz * uExplode * brth;`,
+vStatic = aFly.w < 0.0 ? 1.0 : 0.0;
+vHeat = fly.heat;
+transformed += chestOffset(fly);`,
+    )
+    .replace(
+      '#include <project_vertex>',
+      `vec4 mvPosition = modelMatrix * vec4( transformed, 1.0 );
+mvPosition.xyz += chestFlyOffset(fly);
+mvPosition = viewMatrix * mvPosition;
+gl_Position = projectionMatrix * mvPosition;
+if (chestUnlaunched()) gl_Position = vec4(0.0, 0.0, 2.0, 1.0);`,
     )
 }
 
@@ -65,8 +154,10 @@ function patchChest(mat, { under = false, gold = false, key }) {
 varying vec3 vHelm;
 varying vec3 vObjN;
 varying float vSeam;
+varying float vStatic;
+varying float vHeat;
 uniform float uReveal; uniform float uScanY; uniform float uScanAmt; uniform float uTime;
-uniform float uExplode; uniform float uPower; uniform float uRim;
+uniform float uExplode; uniform float uPower; uniform float uRim; uniform float uUnderGlow;
 uniform vec3 uHot; uniform vec3 uCyan;
 ${gold ? 'uniform vec3 uGoldTint;' : ''}
 float chestHash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
@@ -78,13 +169,16 @@ ${chestDelayGLSL}`,
         '#include <clipping_planes_fragment>',
         `#include <clipping_planes_fragment>
 float nanoVis = uReveal - (chestDelay(vHelm) * ${NANO_D.toFixed(3)} + ${NANO_F.toFixed(3)});
-if (nanoVis < 0.0) discard;`,
+// the under-suit + socket are built by the nanites; the gantry plates ignore the nanite field
+if (vStatic > 0.5 && nanoVis < 0.0) discard;`,
       )
       .replace(
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
-float nanoEdge = 1.0 - smoothstep(0.0, 0.07, nanoVis);
+float nanoEdge = (1.0 - smoothstep(0.0, 0.07, nanoVis)) * vStatic;
 totalEmissiveRadiance += uHot * nanoEdge * nanoEdge * 3.2;
+// gantry heat: a faint re-entry glow in flight, then the white-hot flash of the lock cooling to orange
+totalEmissiveRadiance += mix(uHot, vec3(1.0, 0.86, 0.62), clamp(vHeat - 1.0, 0.0, 1.0)) * vHeat * 0.62;
 float scan = exp(-pow((vHelm.y - uScanY) * 16.0, 2.0)) * uScanAmt;
 totalEmissiveRadiance += uCyan * scan * 1.6;
 // seam light: plate side walls (only visible inside the panel gaps) glow, pulsing outward from the reactor
@@ -124,8 +218,8 @@ float pad = links == 1.0 ? abs(length(f) - 0.13) : 9.0;
 float aaT = fwidth(q.x) + fwidth(q.y);
 float trace = 1.0 - smoothstep(0.045, 0.045 + aaT, min(dT, pad));
 float tp = 0.55 + 0.45 * sin(uTime * 3.0 - rd * 6.0);
-float forming = 1.0 - smoothstep(0.0, 0.22, nanoVis);
-totalEmissiveRadiance += uCyan * trace * max(uExplode, forming * 0.8) * tp * 1.5;`
+float forming = (1.0 - smoothstep(0.0, 0.22, nanoVis)) * vStatic;
+totalEmissiveRadiance += uCyan * trace * max(max(uExplode, forming * 0.8), uUnderGlow * 0.6) * tp * 1.5;`
     : ''
 }`,
       )
@@ -162,20 +256,31 @@ function makeGlowMaterial() {
     vertexShader: /* glsl */ `
 attribute vec4 aExp;
 uniform float uExplode; uniform float uTime;
+uniform float uRattle; uniform vec3 uCursor; uniform float uPush;
 varying vec3 vHelm;
+${flyGLSL}
+${offsetGLSL}
 void main() {
   vHelm = position;
-  vec3 p = position + aExp.xyz * uExplode * (1.0 + 0.045 * sin(uTime * 1.6 + aExp.w * 6.2832) * uExplode);
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+  Fly fly = chestFly();
+  vStatic = aFly.w < 0.0 ? 1.0 : 0.0;
+  vHeat = fly.heat;
+  vec3 p = fly.R * (position - aPiv.xyz) + aPiv.xyz + chestOffset(fly);
+  vec4 wp = modelMatrix * vec4(p, 1.0);
+  wp.xyz += chestFlyOffset(fly);
+  gl_Position = projectionMatrix * viewMatrix * wp;
+  if (chestUnlaunched()) gl_Position = vec4(0.0, 0.0, 2.0, 1.0);
 }`,
     fragmentShader: /* glsl */ `
 uniform float uReveal; uniform float uLevel; uniform vec3 uColor;
 varying vec3 vHelm;
+varying float vStatic;
+varying float vHeat;
 ${chestDelayGLSL}
 void main() {
   float nv = uReveal - (chestDelay(vHelm) * ${NANO_D.toFixed(3)} + ${NANO_F.toFixed(3)});
-  if (nv < 0.0) discard;
-  vec3 col = vec3(0.012, 0.018, 0.026) + uColor * uLevel;
+  if (vStatic > 0.5 && nv < 0.0) discard;
+  vec3 col = vec3(0.012, 0.018, 0.026) + uColor * uLevel + vec3(1.0, 0.6, 0.25) * vHeat * 0.6;
   gl_FragColor = vec4(col, 1.0);
 }`,
     toneMapped: false,

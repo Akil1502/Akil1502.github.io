@@ -3,13 +3,15 @@ import * as THREE from 'three'
 import { useFrame } from '@react-three/fiber'
 import { simplex3D } from '../../../three/shaders/noise.glsl.js'
 import { scroll } from '../../../three/scrollStore'
+import { warp } from './warpState'
 
 /* ------------------------------------------------------------------------------------------------
  * Stage atmosphere for the About page (all procedural):
  *   HaloRays  - a vintage war-poster sunburst of red / white / blue light shafts that sits behind the
  *               shield and follows it; broken up by noise so it reads as light through haze
  *   Haze      - domain-warped fbm smoke drifting across the stage (navy / steel, warmed by the red key)
- *   StarField - instanced five-point stars drifting and tumbling in the dark (shader-animated)
+ *   StarField - instanced five-point stars drifting and tumbling in the dark (shader-animated); at warp
+ *               speed they rush at the viewer and smear into streaks
  * ---------------------------------------------------------------------------------------------- */
 
 const uvVert = /* glsl */ `
@@ -89,6 +91,8 @@ const starVert = /* glsl */ `
   attribute float aSeed;
   uniform float uTime;
   uniform float uScroll;
+  uniform float uTravel;
+  uniform float uStretch;
   varying float vSeed;
   varying float vFade;
   void main() {
@@ -102,8 +106,11 @@ const starVert = /* glsl */ `
     float h = 18.0;
     o.y = mod(o.y + uScroll * (0.6 + aSeed * 0.8) + uTime * 0.08 + h * 0.5, h) - h * 0.5;
     o.x += sin(uTime * 0.2 + aSeed * 30.0) * 0.4;
+    // warp: the stars fly at the viewer (and wrap round behind the haze); at full warp they stretch
+    o.z = mod(o.z + uTravel * (0.5 + aSeed) + 16.0, 25.0) - 16.0;
+    p += vec3(0.0, 0.0, -uStretch * (0.4 + aSeed) * (p.y + 0.12) * 6.0);
     vec4 mv = modelViewMatrix * vec4(o + p, 1.0);
-    vFade = smoothstep(26.0, 9.0, -mv.z) * smoothstep(8.5, 6.5, abs(o.y));
+    vFade = smoothstep(26.0, 9.0, -mv.z) * smoothstep(8.5, 6.5, abs(o.y)) * smoothstep(9.0, 7.0, o.z) * smoothstep(-16.0, -13.0, o.z);
     gl_Position = projectionMatrix * mv;
   }
 `
@@ -234,6 +241,8 @@ export function StarField({ tier }) {
         uniforms: {
           uTime: { value: 0 },
           uScroll: { value: 0 },
+          uTravel: { value: 0 },
+          uStretch: { value: 0 },
           uAlpha: { value: 0.75 },
           uSilver: { value: new THREE.Color('#e9edf5') },
           uRed: { value: new THREE.Color('#ff3442') },
@@ -249,9 +258,14 @@ export function StarField({ tier }) {
     },
     [geo, mat],
   )
-  useFrame((state) => {
-    mat.uniforms.uTime.value = state.clock.elapsedTime
-    mat.uniforms.uScroll.value = (scroll.y || 0) * 0.004
+  useFrame((state, rawDt) => {
+    const dt = Math.min(rawDt, 0.05)
+    const u = mat.uniforms
+    u.uTime.value = state.clock.elapsedTime
+    u.uScroll.value = (scroll.y || 0) * 0.004
+    u.uTravel.value += dt * (0.25 + warp.k * 30) * warp.dir
+    if (Math.abs(u.uTravel.value) > 4e4) u.uTravel.value = 0
+    u.uStretch.value = warp.k * warp.k * warp.dir
   })
   return <instancedMesh args={[geo, mat, count]} frustumCulled={false} renderOrder={-1} />
 }

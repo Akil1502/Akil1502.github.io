@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import * as THREE from 'three'
 import { useFrame } from '@react-three/fiber'
+import { useDispose } from './useDispose'
 
 // Cinematic haze: two slow fbm smoke layers far behind the stage (red-black and a warm gold wisp), drifting with
 // time and scroll. Cheap value-noise fbm (4 octaves high / 3 low). The director sets dir.smoke (0..1 strength)
@@ -73,6 +74,7 @@ function Layer({ dir, z, scale, colorA, colorB, seed, speed, low, warmK = 1 }) {
       }),
     [colorA, colorB, seed, low],
   )
+  useDispose(mat)
   useFrame((state) => {
     const d = dir.current
     const u = mat.uniforms

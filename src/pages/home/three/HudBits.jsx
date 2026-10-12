@@ -167,3 +167,49 @@ export const Shockwaves = forwardRef(function Shockwaves(_, ref) {
     </>
   )
 })
+
+// Weld beams: short-lived laser lines from the gantry ring to a plate as it locks (8 slots, one draw, world space).
+export const Welds = forwardRef(function Welds(_, ref) {
+  const N = 8
+  const line = useMemo(() => {
+    const g = new THREE.BufferGeometry()
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(N * 6), 3))
+    g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(N * 6), 3))
+    const m = new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false })
+    const l = new THREE.LineSegments(g, m)
+    l.frustumCulled = false
+    l.renderOrder = 6
+    return l
+  }, [])
+  useDispose([line.geometry, line.material], [line])
+  const slots = useRef(Array.from({ length: N }, () => ({ t: 9, c: new THREE.Color() })))
+  const next = useRef(0)
+  useImperativeHandle(ref, () => ({
+    fire(a, b, color = '#ffd27a') {
+      const i = next.current++ % N
+      const s = slots.current[i]
+      s.t = 0
+      s.c.set(color)
+      const p = line.geometry.attributes.position
+      p.setXYZ(i * 2, a.x, a.y, a.z)
+      p.setXYZ(i * 2 + 1, b.x, b.y, b.z)
+      p.needsUpdate = true
+    },
+  }))
+  useFrame((_, dt) => {
+    const col = line.geometry.attributes.color
+    let any = false
+    for (let i = 0; i < N; i++) {
+      const s = slots.current[i]
+      s.t += dt
+      const k = Math.max(0, 1 - s.t / 0.32)
+      const f = k * k * (0.6 + 0.4 * Math.random()) * 2.4
+      if (k > 0) any = true
+      col.setXYZ(i * 2, s.c.r * f * 0.5, s.c.g * f * 0.5, s.c.b * f * 0.5)
+      col.setXYZ(i * 2 + 1, s.c.r * f, s.c.g * f, s.c.b * f)
+    }
+    if (any) col.needsUpdate = true
+    line.visible = any
+  })
+  return <primitive object={line} />
+})
