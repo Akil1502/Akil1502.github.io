@@ -44,6 +44,10 @@
   letter-spacing: 0.3em;
   text-transform: uppercase;
   color: var(--accent);
+  /* a storm-dark halo keeps the gold Cinzel legible over a lit stone, the hammer or a strike flash */
+  text-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.9),
+    0 0 14px rgba(4, 6, 12, 0.85);
   transition: text-shadow 0.6s;
 }
 .sk-kicker > span {
@@ -54,6 +58,7 @@
   font-size: 0.78em;
   letter-spacing: 0.08em;
   color: var(--accent-2);
+  background: rgba(4, 6, 12, 0.55);
   border: 1px solid rgba(143, 216, 255, 0.4);
   box-shadow: inset 0 0 12px rgba(143, 216, 255, 0.12);
 }
@@ -64,7 +69,10 @@
   background: linear-gradient(90deg, var(--accent), transparent);
 }
 .sk-kicker.is-lit {
-  text-shadow: 0 0 22px rgba(217, 178, 92, 0.45);
+  text-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.9),
+    0 0 14px rgba(4, 6, 12, 0.85),
+    0 0 22px rgba(217, 178, 92, 0.45);
 }
 .sk-statement {
   position: relative;

@@ -195,6 +195,9 @@ const HoloRings = forwardRef(function HoloRings({ dir, reduced = false, tier = '
     const present = Math.min(1, dir.armorPresence ?? 1) * (dir.lightScale ?? 1)
     const lvl = present * (0.5 + s.gantry * 0.5 + ex * 0.25)
     s.lvl += (lvl - s.lvl) * (1 - Math.pow(0.05, dt))
+    // eased in, but never brighter than the armour is present: a scroll-scrubbed exit takes the rig with it at once
+    // (no ghost rings hanging where the suit was, whatever the frame rate)
+    s.lvl = Math.min(s.lvl, present)
     s.flash = Math.max(0, s.flash - dt * 2.6)
     if (rig.current) rig.current.visible = s.lvl > 0.01
 

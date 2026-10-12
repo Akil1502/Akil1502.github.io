@@ -428,7 +428,10 @@ export default function HomeScene({ tier = 'high', ready }) {
     dir.asm = s.asm
     dir.armorPresence = A * Math.min(1, s.intro * 1.5 + s.asm)
     home.reveal = Math.min(1, (Math.min(1, reveal / 1.06) * 0.3 + Math.min(1, s.asm) * 0.7) * (s.asm > 0 || reveal > 0 ? 1 : 0))
-    home.locked = dir.locked || 0
+    let locked = 0
+    const lockT = dir.lockT
+    if (lockT) for (let i = 0; i < lockT.length; i++) if (s.asm >= lockT[i]) locked++
+    home.locked = locked
     home.plates = dir.plates || 0
 
     // ---- beat values ----

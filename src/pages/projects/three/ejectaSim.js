@@ -55,6 +55,7 @@ export const ej = {
   scale: 1,
   // state the overlay reads
   time: 0,
+  frame: 0, // bumped by every simulation step (the overlay redraws only when the simulation has moved)
   near: 0, // things in front of the text plane this frame (the overlay renders only while > 0)
   camera: null, // the persistent canvas camera (written by <Ejecta>)
   flash: { t0: -10, x: 0, y: 0, power: 0 }, // gamma light flood at a screen point (NDC)
@@ -274,6 +275,7 @@ function kill(i) {
 
 export function stepEjecta(dt) {
   ej.time += dt
+  ej.frame++
   if (!ej.active) return
   const have = readCamera()
   const c = _cam
@@ -506,7 +508,7 @@ const dustVert = /* glsl */ `
     gl_Position = projectionMatrix * mv;
     float keep = step(0.0, uSide * (vz - uSplit));
     // thin out right at the lens so a puff never becomes an opaque blob over the text
-    vA = aAlpha * keep * smoothstep(0.4, 2.2, vz);
+    vA = aAlpha * keep * smoothstep(0.7, 2.6, vz);
     vTint = aTint;
     vSeed = fract(float(gl_VertexID) * 0.6180339);
     gl_PointSize = vA > 0.002 ? min(aSize * uScale / max(vz, 0.3), uMaxPx) : 0.0;

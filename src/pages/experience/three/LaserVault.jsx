@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { useFrame, useThree } from '@react-three/fiber'
 import { stage } from './stage'
-import { ptr } from './pointer'
+import { ptr, usePointer } from './pointer'
 import { emitSparks } from './Sparks'
 import { scroll, clamp } from '../../../three/scrollStore'
 import { age, initXp, disposeAll, hash01, nowSec } from '../signals'
@@ -150,43 +150,46 @@ const dustFrag = /* glsl */ `
 /* ---------------------------------------------------------------- gate patterns */
 // Writes up to PER_GATE beams for gate `g` (type `type`) into `out` as [cx, cy, angle, power] in gate space
 // (x across the corridor, y up from the floor). Unused slots get power 0.
+function setB(out, k, cx, cy, a, p = 1) {
+  out[k * 4] = cx
+  out[k * 4 + 1] = cy
+  out[k * 4 + 2] = a
+  out[k * 4 + 3] = p
+}
 function pattern(type, g, t, W, out) {
   const s = hash01(g, 3) * 6.28
   for (let k = 0; k < PER_GATE; k++) out[k * 4 + 3] = 0
-  const set = (k, cx, cy, a, p = 1) => {
-    out[k * 4] = cx
-    out[k * 4 + 1] = cy
-    out[k * 4 + 2] = a
-    out[k * 4 + 3] = p
-  }
   if (type === 0) {
     // grid: three horizontals breathing up/down + one vertical scanner
-    for (let k = 0; k < 3; k++) set(k, 0, HEIGHT * (0.16 + 0.24 * k) + Math.sin(t * 0.7 + s + k) * 0.32, Math.sin(t * 0.3 + k) * 0.03)
-    set(3, Math.sin(t * 0.45 + s) * W * 0.32, HEIGHT * 0.5, Math.PI / 2)
+    for (let k = 0; k < 3; k++) setB(out, k, 0, HEIGHT * (0.16 + 0.24 * k) + Math.sin(t * 0.7 + s + k) * 0.32, Math.sin(t * 0.3 + k) * 0.03)
+    setB(out, 3, Math.sin(t * 0.45 + s) * W * 0.32, HEIGHT * 0.5, Math.PI / 2)
   } else if (type === 1) {
     // cross: an X that slowly scissors, plus an ankle-height tripwire
     const a = 0.36 + 0.12 * Math.sin(t * 0.5 + s)
     const cx = Math.sin(t * 0.35 + s) * 1.2
-    set(0, cx, HEIGHT * 0.42, a)
-    set(1, cx, HEIGHT * 0.42, -a)
-    set(2, 0, 0.42 + Math.sin(t * 1.1 + s) * 0.12, 0)
+    setB(out, 0, cx, HEIGHT * 0.42, a)
+    setB(out, 1, cx, HEIGHT * 0.42, -a)
+    setB(out, 2, 0, 0.42 + Math.sin(t * 1.1 + s) * 0.12, 0)
   } else if (type === 2) {
     // sweep: four parallel slanted beams marching up through the gate
     for (let k = 0; k < 4; k++) {
       const y = ((t * 0.55 + k * 0.25 + s) % 1) * HEIGHT
-      set(k, 0, y, 0.14 + 0.04 * Math.sin(t * 0.4 + s), Math.sin(Math.PI * (y / HEIGHT)))
+      setB(out, k, 0, y, 0.14 + 0.04 * Math.sin(t * 0.4 + s), Math.sin(Math.PI * (y / HEIGHT)))
     }
   } else if (type === 3) {
     // fan: four beams from an emitter at the floor corner
     const side = g % 2 ? 1 : -1
-    for (let k = 0; k < 4; k++) set(k, (side * W) / 2, 0.08, side > 0 ? Math.PI - (0.1 + k * 0.19 + Math.sin(t * 0.6 + s) * 0.07) : 0.1 + k * 0.19 + Math.sin(t * 0.6 + s) * 0.07)
+    for (let k = 0; k < 4; k++) {
+      const a = 0.1 + k * 0.19 + Math.sin(t * 0.6 + s) * 0.07
+      setB(out, k, (side * W) / 2, 0.08, side > 0 ? Math.PI - a : a)
+    }
   } else {
     // scanner: three verticals sweeping across + a waist-high horizontal
     for (let k = 0; k < 3; k++) {
       const x = (((t * 0.16 + k / 3 + s) % 1) - 0.5) * W
-      set(k, x, HEIGHT * 0.5, Math.PI / 2 + 0.05 * Math.sin(t + k))
+      setB(out, k, x, HEIGHT * 0.5, Math.PI / 2 + 0.05 * Math.sin(t + k))
     }
-    set(3, 0, HEIGHT * 0.3 + Math.sin(t * 0.8 + s) * 0.5, 0)
+    setB(out, 3, 0, HEIGHT * 0.3 + Math.sin(t * 0.8 + s) * 0.5, 0)
   }
 }
 
@@ -236,6 +239,7 @@ function distToSeg(px, py, ax, ay, bx, by) {
 /* ---------------------------------------------------------------- component */
 export default function LaserVault({ tier = 'high', reduced = false }) {
   const { camera, size } = useThree()
+  usePointer() // tripwires read the raw pointer (ref-counted window listeners, removed on unmount)
   const nGates = tier === 'high' ? 10 : tier === 'medium' ? 8 : 6
   const nDust = reduced ? 0 : tier === 'high' ? 280 : tier === 'medium' ? 150 : 70
   const L = nGates * SPACING
@@ -375,7 +379,7 @@ export default function LaserVault({ tier = 'high', reduced = false }) {
 
     // --- uniforms
     const mu = mats.beam.uniforms
-    mu.uTime.value = t
+    mu.uTime.value = reduced ? 0 : t
     mu.uPix.value = (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))) / Math.max(1, size.height)
     // at rest the gates between the camera and the emblem stand back (nothing bright across the copy); scrolling
     // lets them come all the way in, where the DOM overlay takes over
@@ -407,7 +411,8 @@ export default function LaserVault({ tier = 'high', reduced = false }) {
       const zg = camZ - dist
       const alive = dist > 0
       const type = isBurst ? 0 : (g * 2 + 1) % TYPES
-      pattern(type, g, t, W, scratch)
+      // reduced motion: the gates hold one still pattern (no sweeping beams)
+      pattern(type, g, reduced ? 0 : t, W, scratch)
       // gate power: idle glow, scroll speed, decrypt flares; the burst gate is white-hot
       const gp = isBurst ? 1.6 * burstP : 0.1 + 0.5 * s.vel + fl * 0.3 + (x.hover >= 0 ? 0.05 : 0)
       // overlay share of this gate (only while moving, or for the burst)

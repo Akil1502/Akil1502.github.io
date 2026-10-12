@@ -1235,6 +1235,25 @@
     width: 56px;
     height: 56px;
   }
+  /* cast rows: the page label drops under the hero name (DOCTOR STRANGE + CERTIFICATIONS no longer fit one line) */
+  .ct-cast-link {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    justify-items: start;
+    column-gap: 0.9rem;
+    row-gap: 0.3rem;
+    text-align: left;
+  }
+  .ct-cast-emblem {
+    grid-row: 1 / span 2;
+  }
+  .ct-cast-dots {
+    display: none;
+  }
+  .ct-cast-hero,
+  .ct-cast-page {
+    grid-column: 2;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

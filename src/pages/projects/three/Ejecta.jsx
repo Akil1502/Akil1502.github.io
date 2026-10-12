@@ -62,10 +62,11 @@ export default function Ejecta({ tier }) {
       matrices.needsUpdate = true
       rockGeo.attributes.aVel.needsUpdate = true
       rockGeo.attributes.aHeat.needsUpdate = true
-      for (const k of DUST_ATTRS) dustGeo.attributes[k].needsUpdate = true
+      for (let k = 0; k < DUST_ATTRS.length; k++) dustGeo.attributes[DUST_ATTRS[k]].needsUpdate = true
       const ph = size.height * gl.getPixelRatio()
       dustMat.uniforms.uScale.value = ph / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)))
-      dustMat.uniforms.uMaxPx.value = ph * 0.7
+      // a hard cap on the sprite size keeps the fill rate of a burst inside the budget
+      dustMat.uniforms.uMaxPx.value = ph * (tier === 'low' ? 0.3 : 0.42)
     }
     was.current = on
   })

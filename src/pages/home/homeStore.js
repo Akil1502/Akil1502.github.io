@@ -28,6 +28,7 @@ export function resetHome() {
   home.pin.fill(0)
   home.reveal = 0
   home.locked = 0
+  home.plates = 0
   home.charge = 0
   home.eyes = 0
   home.flash = 0

@@ -7,6 +7,7 @@ import { scroll } from '../three/scrollStore'
 // Both are gated by motion: when the scroll comes to rest everything eases back to flat, so every heading is fully
 // readable at rest. Only headings intersecting the viewport are measured; nothing is written when values settle.
 const items = new Map()
+let list = [] // items.values() as a plain array, so the ticker never allocates iterators
 let io = null
 let running = false
 let sv = 0
@@ -31,7 +32,8 @@ function tick(_time, deltaMs) {
   const vh = window.innerHeight || 1
 
   // read phase (all layout reads before any write)
-  for (const it of items.values()) {
+  for (let i = 0; i < list.length; i++) {
+    const it = list[i]
     if (!it.visible || gate < 0.002) {
       it.nextPeel = 0
       continue
@@ -46,7 +48,8 @@ function tick(_time, deltaMs) {
   const skew = Math.max(-6, Math.min(6, -sv * 0.075)) * gate
   const stretch = 1 + Math.min(speed / 700, 0.09) * gate
   const moving = Math.abs(skew) > 0.04
-  for (const it of items.values()) {
+  for (let i = 0; i < list.length; i++) {
+    const it = list[i]
     const m = moving && it.visible && it.lines
     if (m !== it.moving) {
       it.moving = m
@@ -88,6 +91,7 @@ export function registerLivingType(el, { lines = true } = {}) {
   }
   const it = { el, lines, visible: !io, moving: false, peeling: false, skew: 0, stretch: 1, peel: -1, nextPeel: 0 }
   items.set(el, it)
+  list = Array.from(items.values())
   io?.observe(el)
   if (!running) {
     running = true
@@ -96,6 +100,7 @@ export function registerLivingType(el, { lines = true } = {}) {
   return () => {
     io?.unobserve(el)
     items.delete(el)
+    list = Array.from(items.values())
     el.classList.remove('st-moving', 'st-peeling')
     el.style.removeProperty('--fx-skew')
     el.style.removeProperty('--fx-stretch')

@@ -33,7 +33,9 @@ void main() {
   vec2 a = mod(h, R) - R * 0.5;
   vec2 b = mod(h - R * 0.5, R) - R * 0.5;
   vec2 gv = dot(a, a) < dot(b, b) ? a : b;
-  vec2 id = h - gv;
+  // cell id, snapped to the half-cell lattice: h - gv only equals it up to float error, and the sin hash below turns
+  // that error into per-pixel noise (speckled bands in the panels the beam lights)
+  vec2 id = floor((h - gv) / (R * 0.5) + 0.5);
   vec2 ag = abs(gv);
   float hd = max(dot(ag, normalize(R)), ag.x);
   float edge = 0.5 - hd;

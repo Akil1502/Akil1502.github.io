@@ -68,6 +68,8 @@ export default function Sparks({ tier = 'high', reduced = false }) {
     head = 0
     LIFE.fill(0)
     DEAD.fill(0) // force one zeroing pass
+    // draw only the tier's share of the pool (the buffer is allocated at MAX so a tier change never re-creates it)
+    if (mesh.current) mesh.current.count = count
     return () => {
       LIFE.fill(0)
       enabled = true

@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import * as THREE from 'three'
+import { addAfterEffect } from '@react-three/fiber'
 import { ej, makeRockGeometry, makeRockMaterial, makeRockMatrices, makeDustGeometry, makeDustMaterial, ROCKS } from '../three/ejectaSim'
 import { COL, CX, CZ, GROUND_Y } from '../three/gammaConst'
 
@@ -8,8 +9,9 @@ import { COL, CX, CZ, GROUND_Y } from '../three/gammaConst'
 // they drag, the wall of dust a big SMASH throws at the camera), plus two screen effects:
 //   · a gamma light flood washing over the page from the impact point (additive: it never darkens the text)
 //   · a lens strike: a chunk aimed at the camera hits the glass and leaves a crack that flares and fades
-// It renders only while something is in front of the text (ej.near > 0) and is hidden (visibility) otherwise, so
-// the page pays nothing at rest. The host is a fixed layer inside the page (so it stacks above the content but under
+// It renders only while something is in front of the text (ej.near > 0), right after the persistent canvas has
+// rendered the same step (addAfterEffect), and is hidden (visibility) otherwise, so the page pays nothing at rest.
+// The host is a fixed layer inside the page (so it stacks above the content but under
 // the HUD, nav, cursor and transitions); the canvas is created in the effect so every mount gets a fresh context.
 
 const fxVert = /* glsl */ `
@@ -181,19 +183,24 @@ export default function EjectaOverlay({ tier }) {
       /* compiled on first use instead */
     }
 
-    let raf = 0
+    // drawn right after the persistent canvas renders each frame (same simulation step, same camera, no extra
+    // animation loop of its own; nothing runs while the main canvas is paused)
     let shown = false
+    let drawn = -1
     const tick = () => {
-      raf = requestAnimationFrame(tick)
       const c = ej.camera
       if (!c || ej.near <= 0) {
         if (shown) {
           renderer.clear()
           canvas.style.visibility = 'hidden'
           shown = false
+          drawn = -1
         }
         return
       }
+      // redraw only when the simulation has moved (never twice per step)
+      if (ej.frame === drawn) return
+      drawn = ej.frame
       cam.matrixWorld.copy(c.matrixWorld)
       cam.matrixWorldInverse.copy(c.matrixWorldInverse)
       cam.projectionMatrix.copy(c.projectionMatrix)
@@ -207,7 +214,7 @@ export default function EjectaOverlay({ tier }) {
       dustGeo.attributes.aTint.needsUpdate = true
       const ph = h * pr
       dustMat.uniforms.uScale.value = ph / (2 * Math.tan(THREE.MathUtils.degToRad((c.fov || 42) / 2)))
-      dustMat.uniforms.uMaxPx.value = ph * 0.7
+      dustMat.uniforms.uMaxPx.value = ph * (tier === 'low' ? 0.3 : 0.42)
       const u = fxMat.uniforms
       u.uFlashAge.value = ej.time - ej.flash.t0
       u.uFlashPos.value.set(ej.flash.x, ej.flash.y)
@@ -222,10 +229,10 @@ export default function EjectaOverlay({ tier }) {
         shown = true
       }
     }
-    raf = requestAnimationFrame(tick)
+    const unsub = addAfterEffect(tick)
 
     return () => {
-      cancelAnimationFrame(raf)
+      unsub()
       window.removeEventListener('resize', resize)
       for (const r of [rockGeo, rockMat, dustGeo, dustMat, fxGeo, fxMat]) r.dispose()
       renderer.dispose()

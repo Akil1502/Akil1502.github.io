@@ -49,7 +49,7 @@ const _n = new THREE.Vector3()
 const _cam = new THREE.Vector3()
 const _m3 = new THREE.Matrix3()
 // dev-only: ?cpx=a0.5 freezes the gantry at uAsm 0.5
-const CPX_A = /a([d.]+)/.exec(CPX)
+const CPX_A = /a([\d.]+)/.exec(CPX)
 
 function toGeometry(m) {
   const g = new THREE.BufferGeometry()
@@ -121,7 +121,7 @@ function Chest({ data, M, dir, tier, count, sourceRef }) {
   // hover / click only count while the armour is (mostly) formed: the raycaster does not skip hidden objects, so the
   // invisible hit volume would otherwise answer while the suit is retracted into the reactor
   const live = useRef(false)
-  const gantry = useRef({ prev: ASM_END, locked: 0, lockT: data.pieces.map((pc) => lockTime(pc.d)), cx: 0, cy: 0, push: 0, rattle: 0, ug: 0 })
+  const gantry = useRef({ prev: ASM_END, lockT: data.pieces.map((pc) => lockTime(pc.d)), cx: 0, cy: 0, push: 0, rattle: 0, ug: 0 })
 
   // HUD anchors: four different plates (pauldron cap, pectoral, side rib, abdominal segment), top → bottom
   useEffect(() => {
@@ -145,11 +145,14 @@ function Chest({ data, M, dir, tier, count, sourceRef }) {
       return true
     }
     dir.plates = data.pieces.length
+    // lock times, so HomeScene can count locked plates against this frame's progress (no one-frame lag in the readout)
+    dir.lockT = gantry.current.lockT
     return () => {
       dir.helmAnchor = null
       dir.chestReady = false
       dir.pieceWorld = null
-      dir.onPlateLock = null
+      dir.lockT = null
+      dir.plates = 0
       chestUniforms.uAsm.value = ASM_END
       chestUniforms.uPush.value = 0
       chestUniforms.uRattle.value = 0
@@ -212,14 +215,11 @@ function Chest({ data, M, dir, tier, count, sourceRef }) {
     // ---- SUIT-UP GANTRY: progress comes from HomeScene (dir.asm); a piece crossing its lock time fires its impact
     const G = gantry.current
     chestUniforms.uAsm.value = asm
-    let locked = 0
     for (let i = 0; i < G.lockT.length; i++) {
       const lt = G.lockT[i]
-      if (asm >= lt) locked++
       if (G.prev < lt && asm >= lt && asm - G.prev < 0.25 && dir.onPlateLock && dir.pieceWorld?.(i, _v, _n)) dir.onPlateLock(_v, _n, data.pieces[i], i)
     }
     G.prev = asm
-    dir.locked = locked
     // cursor lift: plates near the pointer ease away from the body (a hair at rest, a lot in the exploded view)
     if (root.current) {
       const cam = state.camera

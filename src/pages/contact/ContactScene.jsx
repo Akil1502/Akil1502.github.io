@@ -390,7 +390,8 @@ export default function ContactScene({ tier = 'high', ready = true }) {
     // lying down, the circle sits low so LET'S ASSEMBLE and its line of copy stay clear above the back token
     y = lerp(y, narrow ? -1.6 : -2.35, tiltK)
     let z = 0
-    let scale = heroScale * lerp(lerp(0.95, 0.88, openK), narrow ? 1.02 : 0.86, tiltK)
+    // (desktop: 0.8 keeps the circle's front sockets clear of the bottom HUD rail)
+    let scale = heroScale * lerp(lerp(0.95, 0.88, openK), narrow ? 1.02 : 0.8, tiltK)
     let tilt = 1.33 * tiltK
     let rx0 = lerp(2.3, 2.5, tiltK)
     let ry0 = rx0

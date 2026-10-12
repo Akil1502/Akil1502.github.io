@@ -1126,6 +1126,7 @@
 .close-sub {
   max-width: 52ch;
   color: var(--fg-dim);
+  text-shadow: 0 1px 14px rgba(8, 5, 12, 0.9);
 }
 .close-cta {
   display: flex;
@@ -1138,6 +1139,10 @@
 .close-btn {
   border-color: var(--c-orange) !important;
   color: var(--c-orange) !important;
+  /* the folded city runs right behind the CTA: give it a dark glass backing so it reads at rest */
+  background: rgba(8, 5, 12, 0.72);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
 }
 .close-btn::before {
   background: var(--c-orange) !important;
@@ -1157,7 +1162,8 @@
 .close-note {
   font-size: 0.62rem;
   letter-spacing: 0.3em;
-  color: var(--fg-faint);
+  color: var(--fg-dim);
+  text-shadow: 0 1px 10px rgba(8, 5, 12, 0.95), 0 0 2px rgba(8, 5, 12, 0.9);
 }
 
 /* NextPage sits over the last portal: keep its emblem crisp above the sparks */
@@ -1171,6 +1177,10 @@
   min-height: calc(100vh - 88px);
   min-height: calc(100svh - 88px); /* + the tribute line = one full screen */
   align-items: center;
+}
+/* the folded city glows right behind the way out: keep the blurb legible over lit building edges */
+.page-certifications .next-page .np-blurb {
+  text-shadow: 0 1px 12px rgba(8, 5, 12, 0.95), 0 0 3px rgba(8, 5, 12, 0.9);
 }
 /* room for the spark ring that tears open around the emblem */
 .page-certifications .next-page .np-row {

@@ -12,7 +12,7 @@ import { cert, castWave } from '../store'
  *     cool from white-hot to ember — so fast strokes leave a burning comet trail with zero CPU work per spark
  * Click: the ring tears open into a full portal (spring), with a small camera kick and a light wave down the city
  * (not on links/buttons). Over a GUVI card the sparks turn emerald. Touch: the portal opens where the finger lands
- * and closes again. Not rendered for prefers-reduced-motion.
+ * and closes again (a tap — not a swipe — also kicks the camera). Not rendered for prefers-reduced-motion.
  */
 const HN = 20
 const LIFE = 0.95
@@ -176,6 +176,7 @@ export default function CursorSparks({ tier = 'high' }) {
   const ptr = useMemo(() => ({ x: 0, y: 0, seen: false, inside: false, touch: false, touchUntil: 0, kick: 0, interactive: 0, fine: true }), [])
   useEffect(() => {
     ptr.fine = window.matchMedia('(pointer: fine)').matches
+    const tap = { x: 0, y: 0, t: 0, ui: false }
     const onMove = (e) => {
       ptr.x = (e.clientX / window.innerWidth) * 2 - 1
       ptr.y = -((e.clientY / window.innerHeight) * 2 - 1)
@@ -190,14 +191,30 @@ export default function CursorSparks({ tier = 'high' }) {
     const onDown = (e) => {
       onMove(e)
       ptr.kick = 1
+      const onUi = !!(e.target && e.target.closest && e.target.closest('a, button, [data-interactive], nav, header'))
       if (e.pointerType === 'touch') {
+        // every swipe starts with a pointerdown: the portal opens under the finger, but only a real tap (onUp)
+        // shakes the world — otherwise each scroll gesture would jolt the camera
         ptr.seen = true
         ptr.touchUntil = performance.now() + 1300
+        tap.x = e.clientX
+        tap.y = e.clientY
+        tap.t = performance.now()
+        tap.ui = onUi
+        return
       }
-      const onUi = e.target && e.target.closest && e.target.closest('a, button, [data-interactive], nav, header')
       if (!onUi) {
         window.__portfolioImpulse?.(0.14)
         castWave(0.55)
+      }
+    }
+    const onUp = (e) => {
+      if (e.pointerType !== 'touch' || tap.ui || tap.t <= 0) return
+      const quick = performance.now() - tap.t < 300
+      tap.t = 0
+      if (quick && Math.abs(e.clientX - tap.x) + Math.abs(e.clientY - tap.y) < 14) {
+        window.__portfolioImpulse?.(0.12)
+        castWave(0.5)
       }
     }
     const onLeave = () => {
@@ -205,11 +222,13 @@ export default function CursorSparks({ tier = 'high' }) {
     }
     window.addEventListener('pointermove', onMove, { passive: true })
     window.addEventListener('pointerdown', onDown, { passive: true })
+    window.addEventListener('pointerup', onUp, { passive: true })
     document.documentElement.addEventListener('pointerleave', onLeave)
     window.addEventListener('blur', onLeave)
     return () => {
       window.removeEventListener('pointermove', onMove)
       window.removeEventListener('pointerdown', onDown)
+      window.removeEventListener('pointerup', onUp)
       document.documentElement.removeEventListener('pointerleave', onLeave)
       window.removeEventListener('blur', onLeave)
       cert.cursorGreen = 0

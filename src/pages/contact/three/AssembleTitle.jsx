@@ -246,7 +246,8 @@ export default function AssembleTitle({ dir, tier, ready }) {
     // circle, so a straight-ahead mapping would float the title too high). Frozen while the camera pushes.
     if (!slotEl.current || !slotEl.current.isConnected) slotEl.current = document.querySelector('[data-anchor="ct-title-slot"]')
     const el = slotEl.current
-    if (el && u < 0.001) {
+    // (only measured while the title is (or is about to be) on stage: no layout reads on every frame of the page)
+    if (el && u < 0.001 && (st.target === 1 || st.g > 0)) {
       const r = el.getBoundingClientRect()
       const W = state.size.width
       const H = state.size.height

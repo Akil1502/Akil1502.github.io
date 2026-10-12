@@ -226,10 +226,12 @@ export default function SkillsPage({ ready = true }) {
       }
       if (reduced) return
       const now = performance.now()
-      if (now - lastFlash < 340) return
+      // at most two DOM flashes a second (well under the 3 / s photosensitivity limit), each an instant peak that
+      // decays in ~80-150 ms, so a run of strikes never strobes the page
+      if (now - lastFlash < 480) return
       lastFlash = now
       gsap.killTweensOf(el)
-      gsap.fromTo(el, { opacity: Math.min(0.62, 0.16 + power * 0.3) }, { opacity: 0, duration: 0.08 + power * 0.1, ease: 'power2.in' })
+      gsap.fromTo(el, { opacity: Math.min(0.55, 0.14 + power * 0.28) }, { opacity: 0, duration: 0.1 + power * 0.08, ease: 'power2.out' })
     }
     return () => {
       timers.forEach((t) => clearTimeout(t))

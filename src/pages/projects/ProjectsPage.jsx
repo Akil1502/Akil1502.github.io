@@ -7,6 +7,7 @@ import EjectaOverlay from './sections/EjectaOverlay'
 import { useLive } from './sections/fx'
 import { gamma, resetGamma, requestSmash, REDUCED } from './store'
 import { ej } from './three/ejectaSim'
+import { scroll } from '../../three/scrollStore'
 import './projects.css'
 
 // 05 · PROJECTS — HULK. "The heavy lifting." A cracked, gamma-irradiated impact crater is the stage (see
@@ -46,7 +47,7 @@ export default function ProjectsPage({ ready, tier }) {
   // dev-only handle for the headless visual checks
   useEffect(() => {
     if (!import.meta.env.DEV) return
-    window.__pj = { gamma, requestSmash, ej }
+    window.__pj = { gamma, requestSmash, ej, scroll }
     return () => {
       delete window.__pj
     }

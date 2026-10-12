@@ -261,7 +261,8 @@ export default function HeroSplit({ ready = true, flashRef }) {
       tl.fromTo(boltPaths, { strokeDasharray: len, strokeDashoffset: len }, { strokeDashoffset: 0, duration: 0.11, ease: 'none' }, 0)
       tl.to(svg, { keyframes: { opacity: [1, 0.3, 1, 0.55, 1, 0.2, 0.7, 0], easeEach: 'none' }, duration: 0.62, ease: 'none' }, 0.11)
       const fl = flashRef?.current
-      if (fl) tl.fromTo(fl, { opacity: 0.95 }, { opacity: 0, duration: 0.55, ease: 'power2.in' }, 0.1)
+      // a real strike: an instant peak that falls off fast, so the bolt (drawn above the flash) reads through it
+      if (fl) tl.fromTo(fl, { opacity: 0.85 }, { opacity: 0, duration: 0.6, ease: 'power3.out' }, 0.1)
       tl.call(() => seams.forEach((s) => s && (s.classList.remove('is-hot', 'is-weld'), void s.getBoundingClientRect(), s.classList.add('is-hot'))), null, 0.1)
       kickTw = gsap.fromTo(kick, { v: 0 }, { v: 1, duration: 1.15, ease: 'expo.out', delay: 0.1 })
       gsap.fromTo(shake, { v: 1 }, { v: 0, duration: 0.6, ease: 'power2.out', delay: 0.1 })

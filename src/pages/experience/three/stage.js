@@ -34,7 +34,10 @@ const MOBILE = [
   // 75 % of the frame), then rises ahead of the copy into the band reserved above it (outro top at 5 %)
   D('experience-outro', 0, -0.4, -1.5, 0.42, 0.85, [0, 0.3, 0], [0, 0.1, 0], 0.75),
   D('experience-outro', 0, 2.45, -0.8, 0.46, 0.9, [0, 0.3, 0], [0, 0.1, 0], 0.05),
-  D('experience-next', 0, 2.2, -6, 0.5, 0.5, [0, 0.6, 0], [0, 0.4, 0]),
+  // ...and leaves AHEAD of the copy: half a viewport later it has risen out of frame, so the title and the status
+  // line never scroll up underneath the pinned emblem (it used to hold at the crown spot while the copy rose into it)
+  D('experience-outro', 0, 7.2, -0.8, 0.46, 0.7, [0, 0.3, 0], [0, 0.1, 0], -0.45),
+  D('experience-next', 0, 3.3, -6, 0.5, 0.5, [0, 0.6, 0], [0, 0.4, 0]),
 ]
 
 export const stage = {

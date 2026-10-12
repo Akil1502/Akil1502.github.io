@@ -2,6 +2,7 @@ import { Children, Fragment, cloneElement, isValidElement, useLayoutEffect, useR
 import gsap from 'gsap'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
 import { registerLivingType } from '../fx/livingType'
+import { isTransitioning, onTransition } from '../transition/controller'
 
 gsap.registerPlugin(ScrollTrigger)
 
@@ -130,24 +131,39 @@ export default function SplitText({
       rotationZ: rotate ? (i) => (rnd(i, 10) - 0.5) * 60 : 0,
       opacity: 0,
     })
-    const tween = gsap.to(items, {
-      z: 0,
-      x: 0,
-      y: 0,
-      rotationX: 0,
-      rotationY: 0,
-      rotationZ: 0,
-      opacity: 1,
-      duration: mode === 'words' ? 1.1 : 1.25,
-      delay,
-      stagger: { each: st, from: 'start' },
-      ease: 'expo.out',
-      scrollTrigger: { trigger: el, start, once: true },
-      onComplete: () => gsap.set(items, { clearProps: 'transform,opacity' }),
-    })
+    let tween = null
+    const arm = (extra = 0) => {
+      tween = gsap.to(items, {
+        z: 0,
+        x: 0,
+        y: 0,
+        rotationX: 0,
+        rotationY: 0,
+        rotationZ: 0,
+        opacity: 1,
+        duration: mode === 'words' ? 1.1 : 1.25,
+        delay: delay + extra,
+        stagger: { each: st, from: 'start' },
+        ease: 'expo.out',
+        scrollTrigger: { trigger: el, start, once: true },
+        onComplete: () => gsap.set(items, { clearProps: 'transform,opacity' }),
+      })
+    }
+    // Mounted under the page-transition overlay: hold the characters in the depth cloud until the new page is
+    // measured, then let headings already in view assemble while the portal tears open onto them.
+    let off = null
+    if (isTransitioning()) {
+      off = onTransition((phase) => {
+        if (phase !== 'mounted' && phase !== 'done') return
+        off()
+        off = null
+        arm(phase === 'mounted' ? 0.22 : 0)
+      })
+    } else arm()
     return () => {
-      tween.scrollTrigger?.kill()
-      tween.kill()
+      off?.()
+      tween?.scrollTrigger?.kill()
+      tween?.kill()
       unregister()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps

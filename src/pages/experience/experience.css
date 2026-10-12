@@ -1161,3 +1161,14 @@ html.no-webgl .xp-rail-fill {
 .xp-sheet {
   transition: text-shadow 0.6s var(--ease-out);
 }
+
+/* =====================================================================
+   READABLE OVER THE VAULT — the laser gates live behind the copy; small
+   HUD text and the un-backed file heads get a tight dark halo so a beam
+   crossing behind a line never reads as a strike-through.
+   ===================================================================== */
+.page-experience :is(.xp-kicker, .xp-lede, .xp-hero-meta, .xp-cue, .xp-file-tag, .xp-file-role, .xp-file-company, .xp-file-loc, .xp-outro-sub, .xp-outro-meta, .xp-intel span, .xp-rail-label) {
+  text-shadow:
+    0 0 2px rgba(6, 5, 7, 0.95),
+    0 0 10px rgba(6, 5, 7, 0.8);
+}

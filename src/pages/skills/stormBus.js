@@ -51,8 +51,10 @@ export function setHover(i) {
   listeners.forEach((fn) => fn(i >= 0 ? i : storm.feature))
 }
 
+// (`at` lets the scene drop strikes that waited too long: a jump past ten cards must not keep the sky strobing
+// for seconds after the cards are gone)
 export function callStrike(target, power = 1) {
-  if (storm.queue.length < 24) storm.queue.push({ target, power })
+  if (storm.queue.length < 24) storm.queue.push({ target, power, at: performance.now() })
 }
 
 export function resetStorm() {

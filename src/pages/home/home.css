@@ -514,7 +514,8 @@
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: 0.8rem;
-  margin-top: 1.8rem;
+  /* room for the co-pilot's lock-on tag above the résumé button, clear of the lede */
+  margin-top: 2.8rem;
 }
 .hb4-contact {
   margin-top: 1.4rem;

@@ -386,7 +386,8 @@ export default function TransitionOverlay() {
         gsap.set(shardsHost.current, { visibility: 'hidden' })
         gsap.set(center.current, { opacity: 0 })
 
-        tl = gsap.timeline({ onComplete: finish })
+        // authored on a 0.95 s grid, played a touch faster so cover + reveal stay within ~1.5 s
+        tl = gsap.timeline({ onComplete: finish }).timeScale(1.12)
         debugHook(tl, 'cover')
         // 0.00 — impact: a white-hot burst at the hit point, fractures race outward, the page dims
         tl.to(burst.current, { scale: 2.6, opacity: 0, duration: 0.5, ease: 'expo.out' }, 0)
@@ -495,7 +496,7 @@ export default function TransitionOverlay() {
         const ncy = nr.top + nr.height / 2
         const iris = { r: 0 }
         const Rend = Math.hypot(W, H) * 0.62
-        tl = gsap.timeline()
+        tl = gsap.timeline().timeScale(1.12)
         debugHook(tl, 'reveal')
         // the new page arrives out of warp speed: radial streaks decelerate, a ripple and a flash roll out
         tl.add(() => {

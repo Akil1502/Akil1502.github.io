@@ -67,7 +67,8 @@ const NARROW = [
   { ...WIDE[1], ...N_CAM, x: 0, y: 0.75, z: -1.2, scale: 0.5 },
   { ...WIDE[2], ...N_CAM, x: 0, y: 0.68, z: -1.2, scale: 0.48 },
   { ...WIDE[3], ...N_CAM, x: 0, y: 0.95, z: -1.4, scale: 0.5 },
-  { ...WIDE[4], ...N_CAM, x: 0, y: 0.78, z: -1.2, scale: 0.54 },
+  // (finale: lifted and a touch smaller so the landing ring sits above the "V · Worthy" kicker, not behind it)
+  { ...WIDE[4], ...N_CAM, x: 0, y: 1.45, z: -1.2, scale: 0.5 },
   { ...WIDE[5], ...N_CAM, x: 0, y: 0.75, scale: 0.5 },
 ]
 
@@ -385,7 +386,12 @@ export default function SkillsScene({ tier = 'high', ready = true }) {
     const i0 = Math.floor(x)
     const i1 = Math.min(P.length - 1, i0 + 1)
     const w = smooth(0.3, 0.7, x - i0)
-    for (const k of KEYS) want[k] = P[i0][k] + (P[i1][k] - P[i0][k]) * w
+    const p0 = P[i0]
+    const p1 = P[i1]
+    for (let n = 0; n < KEYS.length; n++) {
+      const k = KEYS[n]
+      want[k] = p0[k] + (p1[k] - p0[k]) * w
+    }
     // ---- the hero run (storm.heroP, written by HeroSplit): spin-up -> the split -> the aftermath ----
     const hp = storm.heroP
     const hW = 1 - smooth(0.75, 1.1, sv)
@@ -412,7 +418,10 @@ export default function SkillsScene({ tier = 'high', ready = true }) {
       want.haze *= 1 - 0.4 * post * hW
     }
     const kk = 1 - Math.pow(0.03, d)
-    for (const k of KEYS) pose[k] += (want[k] - pose[k]) * kk
+    for (let n = 0; n < KEYS.length; n++) {
+      const k = KEYS[n]
+      pose[k] += (want[k] - pose[k]) * kk
+    }
     const aiW = Math.max(0, 1 - Math.abs(sv - 2.5) * 1.6)
     const finW = smooth(3.9, 4.4, sv) * (1 - smooth(4.95, 5.25, sv))
 
@@ -613,9 +622,15 @@ export default function SkillsScene({ tier = 'high', ready = true }) {
     s.cool -= d
     // during the hand-off the hammer has left: pending strikes are dropped instead of drawn over the CTA
     if (out > 0.3) storm.queue.length = 0
-    if (s.arrived && s.cool <= 0 && storm.queue.length) {
-      const job = storm.queue.shift()
-      s.cool = 0.22
+    // stale strikes (queued > 0.9 s ago, e.g. by a fast scroll past the whole card list) are dropped, not replayed
+    const q = storm.queue
+    if (q.length && s.arrived) {
+      const now = performance.now()
+      while (q.length > 1 && now - q[0].at > 900) q.shift()
+    }
+    if (s.arrived && s.cool <= 0 && q.length) {
+      const job = q.shift()
+      s.cool = 0.26
       if (job.target >= 0 && fx.ring > 0.3) strikeStone(job.target, job.power, true)
       else if (job.target >= 0 || job.target === -1) strikeFromSky(job.power, true)
     }
@@ -832,6 +847,7 @@ const WhirlTrail = forwardRef(function WhirlTrail(_, ref) {
       }),
     [],
   )
+  useEffect(() => () => mat.dispose(), [mat])
   return (
     <mesh ref={ref} material={mat} visible={false} renderOrder={4}>
       <planeGeometry args={[2.3, 2.3]} />

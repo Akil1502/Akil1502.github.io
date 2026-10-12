@@ -67,8 +67,13 @@ const LAYERS = {
   near: { x: 7, y0: 0, h: 7, yOff: 0, z0: 3.5, z1: 7.5, sp0: 12, sp1: 19, len: 0.42, shift: 0.012, op: 0.75 },
 }
 
+const reducedMotion = () => typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+
 export default function Rain({ tier = 'high', fx, layer = 'far' }) {
   const L = LAYERS[layer]
+  // reduced motion: a slow drizzle (a third of the fall speed), no speed stretch
+  const calm = useMemo(reducedMotion, [])
+  const clock = useMemo(() => ({ t: 0 }), [])
   const count =
     layer === 'near' ? (tier === 'high' ? 220 : tier === 'medium' ? 120 : 50) : tier === 'high' ? 1400 : tier === 'medium' ? 700 : 300
   const { geo, mat } = useMemo(() => {
@@ -130,12 +135,13 @@ export default function Rain({ tier = 'high', fx, layer = 'far' }) {
   useFrame((state, dt) => {
     const d = Math.min(dt, 0.1)
     const u = mat.uniforms
-    u.uTime.value = state.clock.elapsedTime
+    clock.t += d * (calm ? 0.33 : 1)
+    u.uTime.value = clock.t
     u.uFlash.value = fx.flash
     u.uOpacity.value = (0.1 + fx.rain * 0.1) * L.op
     u.uWind.value = -1.2 - fx.rain * 0.6 + scroll.mouse.x * 0.5
     u.uShift.value = scroll.y * L.shift
-    const want = 1 + Math.min(3.2, Math.abs(scroll.velocity) * 0.06)
+    const want = calm ? 1 : 1 + Math.min(3.2, Math.abs(scroll.velocity) * 0.06)
     u.uStretch.value += (want - u.uStretch.value) * (1 - Math.pow(0.01, d))
     u.uAspect.value = state.size.width / Math.max(1, state.size.height)
     // the field follows the raw pointer (no lag) and fades in / out with pointer presence

@@ -23,21 +23,27 @@ function BeatRail() {
   useEffect(() => {
     let raf
     let last = -1
+    let lastP = -1
     const loop = () => {
       const el = root.current
       if (el) {
         const vh = scroll.vh || window.innerHeight
         const mid = (scroll.y || 0) + vh * 0.5
         let active = 0
-        BEATS.forEach((b, i) => {
-          const s = scroll.sections[b.id]
+        for (let i = 0; i < BEATS.length; i++) {
+          const s = scroll.sections[BEATS[i].id]
           if (s && mid >= s.top) active = i
-        })
+        }
         if (active !== last) {
           last = active
           el.querySelectorAll('.cb-item').forEach((n, i) => n.classList.toggle('is-active', i === active))
         }
-        el.style.setProperty('--p', (scroll.progress || 0).toFixed(3))
+        // only touch the style when the thread actually moves (no style recalc on idle frames)
+        const p = Math.round((scroll.progress || 0) * 1000)
+        if (p !== lastP) {
+          lastP = p
+          el.style.setProperty('--p', (p / 1000).toFixed(3))
+        }
       }
       raf = requestAnimationFrame(loop)
     }

@@ -119,6 +119,8 @@ export default function ShieldRig({ tier = 'high', ready }) {
     prevU: null,
     prevPath: null,
     prevSy: 0,
+    velSy: null,
+    vel: 0,
     spin: 0,
     spinVel: 0,
     introT: -1,
@@ -244,7 +246,16 @@ export default function ShieldRig({ tier = 'high', ready }) {
     V.aspect = vw / vh
 
     // ---------------- 0. scroll speed → warp ----------------
-    const vel = scroll.velocity || 0
+    // The rig measures its own scroll speed (px per 60 Hz frame) from the real scroll position every frame.
+    // The shared scroll.velocity only changes on scroll events, so after a jump or a scrollbar drag it can stay
+    // frozen at its last value and hold the page at warp speed while the visitor is reading.
+    if (s.velSy == null) s.velSy = sy
+    // (clamped: an instant jump is a blip of warp, a sustained fling is the full jump)
+    const frameV = clamp((sy - s.velSy) / Math.max(rawDt * 60, 0.25), -120, 120)
+    s.velSy = sy
+    s.vel += (frameV - s.vel) * (1 - Math.exp(-rawDt * 14))
+    if (Math.abs(s.vel) < 0.01) s.vel = 0
+    const vel = s.vel
     const av = Math.abs(vel)
     const spT = REDUCED ? 0 : smoothstep(2, 30, av)
     s.speedK += (spT - s.speedK) * (1 - Math.exp(-dt * (spT > s.speedK ? 8 : 2.2)))
@@ -627,7 +638,6 @@ export default function ShieldRig({ tier = 'high', ready }) {
       echoes.current.launch('volley', x, y, z, rad, V)
     }
 
-    if (typeof window !== 'undefined') window.__aboutDbg = { x, y, z, rad, spin: s.spin, spinVel: s.spinVel, rx: s.rx, ry: s.ry, ie, introT: s.introT, vis: scaler.current?.visible, hover: s.hover } // DEBUG-TEMP
     // ---------------- 10. apply ----------------
     s.glow *= Math.exp(-dt * 2.2)
     rad *= 1 + s.hover * 0.025

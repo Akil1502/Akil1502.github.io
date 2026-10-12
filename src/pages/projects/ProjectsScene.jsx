@@ -46,7 +46,8 @@ const CAM_P = {
   // slots mostly frame the bruised sky and haze instead of the hot crater
   l: { off: V(0, 0.4, 0), look: V(0, 1, -6) },
   o: { off: V(0, 4.2, 1.5), look: V(CX, -3, -6.6) },
-  n: { off: V(0, 2.6, 1.5), look: V(CX - 5.2, -0.4, -6.6) },
+  // (on a phone the call to action fills the frame: tilt further up so the lit crater sinks under the bottom edge)
+  n: { off: V(0, 2.6, 1.5), look: V(CX - 5.2, 0.7, -6.6) },
 }
 
 // how far a pinned section has been scrolled through (0 at its top, 1 when its sticky stage releases)
@@ -209,7 +210,7 @@ export default function ProjectsScene({ tier }) {
     const heroGlow = 1.05 + 0.6 * charge
     let glowTarget = heroGlow * (1 - lineupOnly) + lineupGlow * lineupOnly
     glowTarget = glowTarget * (1 - wo) + 1.55 * wo
-    glowTarget = (glowTarget + (gamma.rowHover >= 0 ? 0.6 : 0)) * (1 - 0.6 * wn)
+    glowTarget = (glowTarget + (gamma.rowHover >= 0 ? 0.6 : 0)) * (1 - 0.72 * wn)
     field.glow += (glowTarget - field.glow) * (1 - Math.pow(0.05, dt))
     groundBus.uGlow.value = field.glow
 
