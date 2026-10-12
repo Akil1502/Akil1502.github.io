@@ -130,7 +130,7 @@ export default function Credits() {
         <div className="ct-cast" data-roll="">
           {/* zero-size marker: the 3D formation sinks and fades out as this block rises (ContactScene) */}
           <span className="ct-fade-mark" data-anchor="ct-fade-mark" aria-hidden="true" />
-          <span className="ct-cast-title mono">The team · revisit any hero</span>
+          <span className="ct-cast-title mono">Revisit any section</span>
           <ul className="ct-cast-list">
             {CAST.map((p, i) => (
               <li key={p.id}>
@@ -138,10 +138,10 @@ export default function Credits() {
                   <span className="ct-cast-emblem">
                     <Emblem id={p.emblem} size={40} />
                   </span>
-                  <span className="ct-cast-hero">{p.hero}</span>
+                  <span className="ct-cast-hero">{p.label}</span>
                   <span className="ct-cast-dots" aria-hidden="true" />
                   <span className="ct-cast-page mono">
-                    {String(i + 1).padStart(2, '0')} · {p.label}
+                    {String(i + 1).padStart(2, '0')} · {p.hero} theme
                   </span>
                 </HeroLink>
               </li>

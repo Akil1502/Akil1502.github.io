@@ -191,8 +191,10 @@ export default function CursorTrail({ tier = 'high', color = '#f5c04a' }) {
     d.presence += (want - d.presence) * (1 - Math.exp(-dt * 5))
     toPlane(camera, p.x, p.y, d.target)
     const pts = d.pts
-    if (!d.init || (d.presence < 0.02 && d.target.distanceTo(d.head) > 0.5)) {
-      // first sight of the cursor (or it re-entered somewhere else): start collapsed at the cursor, no streak
+    const appeared = p.has && !d.hadPointer
+    d.hadPointer = p.has
+    if (!d.init || appeared || (d.presence < 0.02 && d.target.distanceTo(d.head) > 0.5) || d.target.distanceTo(d.head) > 2.5) {
+      // first sight of the cursor, a re-entry, or a teleport (touch, tab switch): start collapsed at the cursor, no streak
       d.head.copy(d.target)
       for (let i = 0; i < N; i++) {
         pts[i * 3] = d.head.x

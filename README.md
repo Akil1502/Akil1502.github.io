@@ -25,8 +25,10 @@ Each page is a fan tribute to one hero of the team, with original procedural 3D 
 Vite · React 19 · React Router · three.js via @react-three/fiber and @react-three/drei ·
 @react-three/postprocessing · GSAP ScrollTrigger · Lenis smooth scroll.
 
-One persistent WebGL canvas renders the active page's scene; route changes play a flip-strip transition
-in the next hero's colours.
+One persistent WebGL canvas renders the active page's scene. Route changes shatter the current frame into 3D
+glass shards and assemble the next section's name through a warp tunnel; scroll speed drives motion streaks and
+shock ripples, the cursor pushes a field of embers, and headlines assemble and peel away in 3D. Each page adds
+its own set piece (see `IMPOSSIBLE.md`).
 
 ## Run locally
 

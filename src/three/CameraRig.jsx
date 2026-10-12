@@ -14,7 +14,7 @@ export default function CameraRig({ enabled = true }) {
     tickMouse(dt)
     scroll.sectionIndex = 0
     // Lenis only updates velocity on scroll events; decay it so shake settles after jumps / route changes
-    scroll.velocity *= Math.pow(0.02, Math.min(dt, 0.05))
+    scroll.velocity *= Math.pow(0.02, Math.min(dt, 0.25)) // real-time decay (not frame-clamped)
     shake.current += (Math.min(Math.abs(scroll.velocity) / 60, 1) - shake.current) * 0.1
     const imp = scroll.impulse || 0
     scroll.impulse = imp * Math.max(0, 1 - dt * 5.5)

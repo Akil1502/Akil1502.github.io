@@ -697,3 +697,12 @@
   left: auto;
   right: calc(var(--w) / 2 + 26px);
 }
+
+/* co-pilot tag dropped below the box near the top edge of the viewport */
+.copilot.is-below .copilot-leader {
+  top: calc(var(--h) / 2);
+  transform: rotate(35deg);
+}
+.copilot.is-below .copilot-label {
+  top: calc(var(--h) / 2 + 22px);
+}

@@ -79,6 +79,8 @@ export default function Copilot({ ready }) {
         // keep the label inside the viewport: flip it to the left of the box near the right edge
         const labelW = label.current.parentElement.offsetWidth || 160
         el.classList.toggle('is-flip', best.r.right + 26 + labelW > window.innerWidth - 12)
+        // near the top of the screen the tag would sit above the viewport (under the nav): drop it below the box
+        el.classList.toggle('is-below', best.r.top - 44 < 72)
         if (!shown) {
           shown = true
           el.classList.add('is-on')
