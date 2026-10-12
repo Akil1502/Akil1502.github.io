@@ -610,7 +610,7 @@ export default function ExperiencePage({ ready }) {
           </div>
 
           <div className="xp-quote-wrap">
-          <figure className="quote-card xp-quote" data-intro data-copilot="FIELD NOTE" data-interactive="">
+          <figure className="quote-card xp-quote" data-intro data-copilot="FIELD NOTE" data-interactive="" data-tilt>
             <blockquote>“{QUOTE}”</blockquote>
             <cite>
               <span>{profile.name}</span>
@@ -663,7 +663,7 @@ export default function ExperiencePage({ ready }) {
           />
           <div className="xp-dossier-file">
           <span className="xp-stamp">Classified</span>
-          <div className="xp-sheet xp-dossier-sheet" data-copilot="DOSSIER" data-interactive="" data-anchor="xp-holo-0">
+          <div className="xp-sheet xp-dossier-sheet" data-copilot="DOSSIER" data-interactive="" data-anchor="xp-holo-0" data-tilt="soft">
             <div className="xp-sheet-bar">
               <span>Dossier // AP-04</span>
               <span className="xp-sheet-id">Eyes only</span>
@@ -743,6 +743,7 @@ export default function ExperiencePage({ ready }) {
               <article
                 className="xp-file-card"
                 data-interactive=""
+                data-tilt="soft"
                 data-copilot={`FILE ${n}`}
                 data-cursor="DECRYPT"
                 data-anchor={`xp-holo-${i + 1}`}

@@ -118,6 +118,8 @@ function Chest({ data, M, dir, tier, count, sourceRef }) {
   const strike = useRef({ on: false, t: 10, level: 0, fired: false })
   const warmed = useRef(false)
   const warmWait = useRef(0)
+  // programs compiled by the warm-up that the driver has not finished yet (KHR_parallel_shader_compile)
+  const warming = useRef(null)
   // hover / click only count while the armour is (mostly) formed: the raycaster does not skip hidden objects, so the
   // invisible hit volume would otherwise answer while the suit is retracted into the reactor
   const live = useRef(false)
@@ -179,17 +181,48 @@ function Chest({ data, M, dir, tier, count, sourceRef }) {
       warmed.current = true
       const rt = tier !== 'low' ? new THREE.WebGLRenderTarget(1, 1) : null
       const prev = gl.getRenderTarget()
+      let mats = null
       try {
         if (rt) gl.setRenderTarget(rt)
-        gl.compile(all.current, camera, scene)
+        mats = gl.compile(all.current, camera, scene)
       } catch {
         /* compiles on first draw instead */
       } finally {
         gl.setRenderTarget(prev)
         rt?.dispose()
       }
-      // the suit-up show (nanites + gantry) waits for this: the geometry is built and its programs are compiled
-      dir.chestReady = true
+      // The suit-up show (nanites + gantry) waits until the programs are really finished, not just queued: the first
+      // draw of a program the driver is still compiling blocks the frame (on Windows / ANGLE that is a visible hitch
+      // right as the plates start to fly). With parallel compile the status is polled each frame (below, capped at
+      // 6 s); without it the links are forced now, while only the reactor is on stage.
+      const progs = mats ? [...mats].map((m) => gl.properties.get(m)?.currentProgram).filter(Boolean) : []
+      if (gl.extensions.has('KHR_parallel_shader_compile') && progs.length) warming.current = { progs, t0: performance.now() }
+      else {
+        for (const pr of progs) {
+          try {
+            pr.getUniforms()
+          } catch {
+            /* released meanwhile */
+          }
+        }
+        dir.chestReady = true
+      }
+    }
+    if (warming.current) {
+      const w = warming.current
+      w.progs = w.progs.filter((pr) => {
+        if (!pr.isReady()) return true
+        try {
+          pr.getUniforms() // first use (uniform lookups) now, not on the first visible frame
+        } catch {
+          /* released meanwhile */
+        }
+        return false
+      })
+      if (!w.progs.length || performance.now() - w.t0 > 6000) {
+        warming.current = null
+        dir.chestReady = true
+      }
     }
 
     // Pivot round the heart: HomeScene attaches the reactor at a fixed offset that does not turn with the armour, so

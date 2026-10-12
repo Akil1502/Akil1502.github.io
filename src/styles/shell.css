@@ -135,6 +135,17 @@ body {
   text-transform: uppercase;
   color: var(--fg-dim);
   white-space: nowrap;
+  transition:
+    opacity 0.35s var(--ease-out),
+    transform 0.35s var(--ease-out);
+}
+/* page content is passing under this label (HudFrame): step aside until it has gone by */
+.hf-label.is-yield {
+  opacity: 0;
+  transform: translateY(-4px);
+}
+.hf-bottom .hf-label.is-yield {
+  transform: translateY(4px);
 }
 .hf-label b {
   color: var(--accent);

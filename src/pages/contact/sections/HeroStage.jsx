@@ -180,7 +180,7 @@ export default function HeroStage({ ready }) {
               {profile.title} · {profile.tagline}
             </p>
           </div>
-          <figure className="quote-card ct-quote" data-in="">
+          <figure className="quote-card ct-quote" data-in="" data-tilt>
             <blockquote>“Every system I ship is assembled the same way: solid APIs, careful SQL and a team that shows up. Send the signal.”</blockquote>
             <cite>
               <span>{profile.name}</span>

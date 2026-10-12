@@ -195,7 +195,7 @@ export default function Time() {
             </p>
 
             <div className="edu-stack" ref={stack} data-time-in>
-              <article className="edu-panel is-real" data-interactive="" data-copilot="RECORD · B.COM" data-cursor="EDU">
+              <article className="edu-panel is-real" data-interactive="" data-copilot="RECORD · B.COM" data-cursor="EDU" data-tilt="soft">
                 <EduContent />
               </article>
               <div className="edu-shards" aria-hidden="true">

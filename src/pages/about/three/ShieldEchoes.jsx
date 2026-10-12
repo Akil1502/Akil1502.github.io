@@ -115,6 +115,15 @@ const ShieldEchoes = forwardRef(function ShieldEchoes({ tier = 'high', materials
        */
       launch(mode, ox, oy, oz, rad, view) {
         const { cx, cy, camZ, tanHalf, aspect } = view
+        // The storm keeps to the shield's half of the frame, so it never flies across the copy beside it
+        // (desktop: shield right, text left → bx = 1; phone: shield above the text → by = 1). A centred
+        // shield leaves the storm free to use the whole frame. The click volley is deliberate and ignores it.
+        const sd = Math.max(1, camZ - oz)
+        const snx = (ox - cx) / (tanHalf * sd * aspect)
+        const sny = (oy - cy) / (tanHalf * sd)
+        const keep = mode === 'storm'
+        const bx = keep && Math.abs(snx) > 0.2 ? Math.sign(snx) : 0
+        const by = keep && !bx && Math.abs(sny) > 0.2 ? Math.sign(sny) : 0
         for (let i = 0; i < K; i++) {
           const e = echoes[i]
           e.on = true
@@ -122,7 +131,7 @@ const ShieldEchoes = forwardRef(function ShieldEchoes({ tier = 'high', materials
           e.t = 0
           e.trail = false
           e.scale = rad * rand(0.72, 0.9)
-          const side = i % 2 ? -1 : 1
+          const side = bx || (i % 2 ? -1 : 1)
           // the ricochet point: on the frame edge (left / right, some top / bottom) at depth zr
           const zr = rand(-3.5, 1.2)
           const hh = tanHalf * (camZ - zr)
@@ -130,10 +139,10 @@ const ShieldEchoes = forwardRef(function ShieldEchoes({ tier = 'high', materials
           const edge = i % 3 === 2 ? 'v' : 'h'
           if (edge === 'h') {
             e.rx = cx + side * hw * 0.9
-            e.ry = cy + rand(-0.55, 0.55) * hh
+            e.ry = cy + (by ? by * rand(0.3, 0.8) : rand(-0.55, 0.55)) * hh
           } else {
-            e.rx = cx + rand(-0.6, 0.6) * hw
-            e.ry = cy + (i % 4 < 2 ? 1 : -1) * hh * 0.86
+            e.rx = cx + (bx ? bx * rand(0.25, 0.75) : rand(-0.6, 0.6)) * hw
+            e.ry = cy + (by || (i % 4 < 2 ? 1 : -1)) * hh * 0.86
           }
           e.rz = zr
           const toward = i % 2 === 0
@@ -141,7 +150,7 @@ const ShieldEchoes = forwardRef(function ShieldEchoes({ tier = 'high', materials
             // from behind the viewer, offset so they skim past the lens (not through it)
             e.delay = i * 0.07 + rand(0, 0.05)
             e.sx = cx + side * rand(1.3, 2.1)
-            e.sy = cy + rand(-1.1, 1.1)
+            e.sy = cy + (by ? by * rand(0.5, 1.2) : rand(-1.1, 1.1))
             e.sz = camZ + rand(1.5, 3)
             e.cax = (e.sx + e.rx) * 0.5 + side * 0.6
             e.cay = (e.sy + e.ry) * 0.5
@@ -162,8 +171,8 @@ const ShieldEchoes = forwardRef(function ShieldEchoes({ tier = 'high', materials
             e.tB = rand(0.6, 0.85)
             e.cbz = toward ? rand(-8, -5) : rand(3.5, 5.5)
           }
-          e.cbx = e.rx + (cx - e.rx) * 0.3
-          e.cby = e.ry + rand(-1.2, 1.2)
+          e.cbx = e.rx + (cx - e.rx) * (bx ? 0.12 : 0.3)
+          e.cby = e.ry + (by ? by * rand(0, 1.2) : rand(-1.2, 1.2))
           e.spinVel = rand(16, 26) * (Math.random() > 0.5 ? 1 : -1)
           e.x = e.sx
           e.y = e.sy

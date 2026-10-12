@@ -36,7 +36,7 @@ function BoltMark({ className = '' }) {
 
 function Quote({ className = '' }) {
   return (
-    <figure className={`quote-card sk-quote ${className}`} data-reveal>
+    <figure className={`quote-card sk-quote ${className}`} data-reveal data-tilt>
       <blockquote>“A tool is only worthy once it ships. These are the ones I reach for, every day.”</blockquote>
       <cite>
         {profile.name} <b>Storm log · 03</b>

@@ -25,6 +25,7 @@ async function run(device, viewport, isMobile) {
   for (const id of only) {
     const t0 = Date.now()
     await page.goto(base + ROUTES[id] + '?tier=high', { waitUntil: 'domcontentloaded', timeout: 120000 })
+    await page.waitForSelector('.ld', { state: 'attached', timeout: 20000 }).catch(() => {})
     await page.waitForSelector('.ld', { state: 'detached', timeout: 45000 }).catch(() => errors.push(`[${id}] loader never finished`))
     await page.waitForSelector('.page', { timeout: 60000 }).catch(() => errors.push(`[${id}] page never mounted`))
     await page.waitForTimeout(4000)
@@ -40,6 +41,7 @@ async function run(device, viewport, isMobile) {
   }
   if (transition && !isMobile) {
     await page.goto(base + '/?tier=high', { waitUntil: 'domcontentloaded', timeout: 120000 })
+    await page.waitForSelector('.ld', { state: 'attached', timeout: 20000 }).catch(() => {})
     await page.waitForSelector('.ld', { state: 'detached', timeout: 45000 })
     await page.waitForTimeout(2500)
     await page.click('.nav-links [data-hero-link="about"]').catch(() => page.evaluate(() => document.querySelector('[data-hero-link="about"]')?.click()))

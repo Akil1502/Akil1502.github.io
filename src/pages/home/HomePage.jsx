@@ -263,7 +263,7 @@ export default function HomePage({ ready }) {
             </div>
 
             <div className="hb1-side">
-              <figure className="quote-card home-quote" data-copilot="SUIT LOG" data-b1>
+              <figure className="quote-card home-quote" data-copilot="SUIT LOG" data-b1 data-tilt>
                 <blockquote>“Production-grade REST APIs, business logic and database-driven modules — shipped across {profile.livePortals} live enterprise portals.”</blockquote>
                 <cite>
                   <span>{profile.name}</span>

@@ -82,7 +82,7 @@ export default function Hero({ ready }) {
           </div>
         </div>
 
-        <figure className="quote-card cert-quote" data-copilot="CODEX · FOLIO VI">
+        <figure className="quote-card cert-quote" data-copilot="CODEX · FOLIO VI" data-tilt>
           <blockquote>“A spell is only a lesson, repeated until it works the first time.”</blockquote>
           <cite>
             <span>Sanctum codex</span>

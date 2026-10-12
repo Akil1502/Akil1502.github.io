@@ -172,7 +172,7 @@ export default function FileSection() {
             ))}
           </div>
 
-          <article ref={card} className="ab-dossier" data-copilot="PERSONNEL FILE" aria-labelledby="ab-dossier-name">
+          <article ref={card} className="ab-dossier" data-copilot="PERSONNEL FILE" aria-labelledby="ab-dossier-name" data-tilt="soft">
             <header className="ab-dossier-head">
               <span className="ab-restricted mono" aria-hidden="true">
                 <span className="ab-restricted-text">Restricted · eyes only</span>

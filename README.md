@@ -61,3 +61,7 @@ Every push to `main` builds the site and deploys it to GitHub Pages via `.github
 
 `node scripts/shoot.mjs http://127.0.0.1:5173 desktop|mobile <pageIds> <stops>` takes headless screenshots of
 every page into `shots/` (needs `npx playwright install chromium` once).
+
+- `node scripts/shoot-intro.mjs <pageId> [baseUrl] [--mobile]` captures a page's arrival frame by frame.
+- `node scripts/gl-sync-probe.mjs <pageId>` lists WebGL calls that stall on the GPU after the reveal (should be none).
+- `node scripts/perf-probe.mjs <pageId>` traces long main-thread tasks during a page's intro.

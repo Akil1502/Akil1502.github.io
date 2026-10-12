@@ -157,7 +157,7 @@ export default function HeroBeat({ live }) {
           </p>
         </div>
 
-        <blockquote ref={quote} className="quote-card pj-quote" data-a-rise>
+        <blockquote ref={quote} className="quote-card pj-quote" data-a-rise data-tilt>
           <p>“Nobody sees the scheduler. Everybody gets the notification.”</p>
           <cite>
             <span>Gamma lab · field note</span>

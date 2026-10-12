@@ -102,7 +102,7 @@ function RuneCard({ stone, index, gold = false, copilot }) {
     if (storm.hover === index) setHover(-1)
   }
   return (
-    <li className={`sk-card ${gold ? 'is-gold' : ''}`} data-stone={index} data-assemble>
+    <li className={`sk-card ${gold ? 'is-gold' : ''}`} data-stone={index} data-assemble data-tilt="strong" data-tilt-glare="0">
       <button
         type="button"
         className="sk-card-btn"

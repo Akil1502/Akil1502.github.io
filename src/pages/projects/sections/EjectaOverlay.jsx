@@ -176,9 +176,27 @@ export default function EjectaOverlay({ tier }) {
     resize()
     window.addEventListener('resize', resize)
 
-    // build the three programs now, not on the first smash (the driver links them while the page settles)
+    // build the three programs now, not on the first smash (the driver links them while the page settles), then do
+    // their first use (uniform / attribute lookups are synchronous GL queries) as soon as each one is linked
+    let warmRaf = 0
     try {
-      renderer.compile(scene, cam)
+      const parallel = renderer.extensions.has('KHR_parallel_shader_compile')
+      let progs = [...renderer.compile(scene, cam)].map((m) => renderer.properties.get(m)?.currentProgram).filter(Boolean)
+      const t0 = performance.now()
+      const warm = () => {
+        progs = progs.filter((p) => {
+          if (parallel && !p.isReady()) return true
+          try {
+            p.getUniforms()
+            p.getAttributes()
+          } catch {
+            /* released meanwhile */
+          }
+          return false
+        })
+        if (progs.length && performance.now() - t0 < 4000) warmRaf = requestAnimationFrame(warm)
+      }
+      warm()
     } catch {
       /* compiled on first use instead */
     }
@@ -232,6 +250,7 @@ export default function EjectaOverlay({ tier }) {
     const unsub = addAfterEffect(tick)
 
     return () => {
+      cancelAnimationFrame(warmRaf)
       unsub()
       window.removeEventListener('resize', resize)
       for (const r of [rockGeo, rockMat, dustGeo, dustMat, fxGeo, fxMat]) r.dispose()

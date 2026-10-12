@@ -174,7 +174,7 @@ export default function CodeSection() {
 
         <ol className="ab-articles" data-anchor="about-sweep">
           {ARTICLES.map((a, i) => (
-            <li key={a.n} className={`ab-article ab-article--${i}`} data-hit={`code-${i}`}>
+            <li key={a.n} className={`ab-article ab-article--${i}`} data-hit={`code-${i}`} data-tilt>
               <div className="ab-plate" data-anchor={`about-card-${i}`} aria-hidden="true">
                 <span className="ab-plate-ring" />
                 <span className="ab-plate-ring ab-plate-ring--in" />

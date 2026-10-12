@@ -63,6 +63,12 @@ and `sheet_01.jpg` (open them with Read). What to take from it:
   the viewport and drive it purely from `scroll.progress` (reference style).
 - Global already provided: background colour blend, fog, theme-coloured ember particles, studio env map,
   bloom/vignette/grain/CA postprocessing, HUD frame, nav, transitions, cursor, co-pilot. Don't duplicate them.
+- Card hover: put `data-tilt` (or `data-tilt="soft" | "strong"`, `data-tilt-glare="0"`) on a card and `TiltManager`
+  gives it the magnetic 3D tilt + lift + glare; it stands aside while the card's own entrance tween is running.
+- The HUD frame labels fade out while page content passes under them (HudFrame) — no need to keep copy clear of them.
+- Shaders and textures of everything in a page's scene (hidden set pieces included) are compiled / uploaded before
+  the page is revealed (`GLMounted` in `src/three/Scene.jsx`). A page that builds its own `WebGLRenderer` must warm
+  its programs itself (see `EjectaOverlay`). Never read pixels back from an accelerated canvas mid-animation.
 - Device tiers: prop `tier` = 'high' | 'medium' | 'low' (mobile). Scale instance counts (100% / 50% / 25%),
   skip expensive shaders on low. 60 fps target on an integrated GPU.
 - Reuse is encouraged: copy and adapt code from `src/components/sections/*`, `src/three/sections/*`,

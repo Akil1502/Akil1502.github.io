@@ -7,6 +7,7 @@ import Nav from './components/Nav'
 import Cursor from './components/Cursor'
 import Copilot from './components/Copilot'
 import HudFrame from './components/HudFrame'
+import TiltManager from './fx/TiltManager'
 import ErrorBoundary from './components/ErrorBoundary'
 import NotFound from './components/NotFound'
 import TransitionOverlay from './transition/TransitionOverlay'
@@ -43,8 +44,14 @@ function PageMount({ page }) {
             updateSectionProgress()
             ScrollTrigger.refresh()
             completeTransition(page)
-            // warm the next page while the visitor reads this one
-            setTimeout(() => prefetchPage(nextPage(page.id).id), 1200)
+            // warm the next page while the visitor reads this one — once the arrival choreography has played and the
+            // main thread is idle (evaluating a page chunk mid-intro costs a visible frame)
+            setTimeout(() => {
+              if (cancelled) return
+              const go = () => !cancelled && prefetchPage(nextPage(page.id).id)
+              if (window.requestIdleCallback) window.requestIdleCallback(go, { timeout: 4000 })
+              else go()
+            }, 5000)
           }),
         )
       } else requestAnimationFrame(waitGL)
@@ -123,6 +130,7 @@ function Shell() {
       <Loader onDone={onDone} />
       <Nav ready={ready} page={page} />
       <HudFrame page={page} ready={ready} />
+      <TiltManager />
       <main className="dom-layer" key={location.pathname}>
         <Suspense fallback={<div style={{ minHeight: '100vh' }} />}>
           <Routes>

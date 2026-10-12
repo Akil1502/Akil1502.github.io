@@ -116,7 +116,7 @@ export default function HeroSection({ ready }) {
         </div>
       </div>
 
-      <blockquote className="quote-card ab-quote" data-intro>
+      <blockquote className="quote-card ab-quote" data-intro data-tilt>
         &ldquo;Follow the standard. Back the team. Get a little better every sprint.&rdquo;
         <cite>
           <span>{profile.name}</span>
