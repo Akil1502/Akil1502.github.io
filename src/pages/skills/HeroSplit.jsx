@@ -59,7 +59,7 @@ function HeroCopy({ ready, twin = false }) {
         </p>
         <SplitText key={ready ? 'live' : 'wait'} as={twin ? 'div' : 'h1'} className="statement sk-statement" lines={['Forged in ', <span className="hl">production.</span>]} start="top 95%" />
         <p className="sk-lede" data-reveal>
-          Ten core technologies, three AI tools and five principles: the working kit of a {profile.title.toLowerCase()} shipping across 5 live enterprise portals.
+          Ten core technologies, three AI tools and five principles: the working kit of a {profile.title} shipping across 5 live enterprise portals.
         </p>
         <ul className="sk-tally" data-reveal aria-label={twin ? undefined : 'Skill counts'}>
           <li>

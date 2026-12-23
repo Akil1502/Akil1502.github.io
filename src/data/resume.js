@@ -3,7 +3,7 @@ export const profile = {
   name: 'Akil Prabhu A',
   firstName: 'Akil',
   lastName: 'Prabhu',
-  title: 'Software Engineer',
+  title: 'Full-Stack .NET Developer',
   tagline: 'ASP.NET Core · C# · SQL Server · REST APIs · AI-assisted development',
   location: 'Coimbatore, India',
   email: 'akilprabhu2004@gmail.com',
@@ -11,7 +11,7 @@ export const profile = {
   linkedin: 'https://linkedin.com/in/akil-prabhu',
   github: 'https://github.com/Akil1502',
   summary:
-    'Software Engineer with 2 years of experience building and maintaining enterprise web applications using ASP.NET Core, ASP.NET MVC, C#, and SQL Server. Proven in delivering production-grade REST APIs, business logic, and database-driven modules across 5 live enterprise portals. Skilled in applying AI tools, including prompt engineering with Claude and Windsurf IDE, to accelerate code review, feature delivery, and day-to-day engineering workflows.',
+    'Full-Stack .NET Developer with 2 years of experience building and maintaining enterprise web applications using ASP.NET Core, ASP.NET MVC, C#, and SQL Server. Proven in delivering production-grade REST APIs, business logic, and database-driven modules across 5 live enterprise portals. Skilled in applying AI tools, including prompt engineering with Claude and Windsurf IDE, to accelerate code review, feature delivery, and day-to-day engineering workflows.',
   yearsExperience: 2,
   livePortals: 5,
   employeesServed: 1000,

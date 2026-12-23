@@ -67,7 +67,7 @@ export default function Nav({ ready, page }) {
           </span>
           <span className="nav-logo-text">
             <span>AKIL PRABHU</span>
-            <small>{page ? page.codename : 'SOFTWARE ENGINEER'}</small>
+            <small>{page ? page.codename : 'FULL-STACK .NET DEVELOPER'}</small>
           </span>
         </HeroLink>
 

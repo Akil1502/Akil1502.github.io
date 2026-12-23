@@ -112,7 +112,7 @@ export default function Loader({ onDone }) {
           <span className="ld-line"><span className="ld-word">AKIL</span></span>
           <span className="ld-line"><span className="ld-word">PRABHU</span></span>
         </h1>
-        <p className="ld-sub">A SOFTWARE ENGINEER · SEVEN-PAGE TRIBUTE</p>
+        <p className="ld-sub">A FULL-STACK .NET DEVELOPER · SEVEN-PAGE TRIBUTE</p>
         <span className="ld-sweep" aria-hidden="true" />
       </div>
       <div className="ld-counter mono" aria-hidden="true">

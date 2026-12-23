@@ -227,5 +227,5 @@ export function applyTheme(page) {
   document.documentElement.dataset.hero = page.id
   const meta = document.querySelector('meta[name="theme-color"]')
   if (meta) meta.setAttribute('content', t.bg)
-  document.title = page.id === 'home' ? 'Akil Prabhu · Software Engineer' : `${page.label} · Akil Prabhu`
+  document.title = page.id === 'home' ? 'Akil Prabhu · Full-Stack .NET Developer' : `${page.label} · Akil Prabhu`
 }

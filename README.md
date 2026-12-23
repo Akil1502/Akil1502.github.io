@@ -1,6 +1,6 @@
 # Akil Prabhu · Avengers-themed 3D portfolio
 
-A seven-page, fully 3D and animated portfolio for **Akil Prabhu A**, Software Engineer
+A seven-page, fully 3D and animated portfolio for **Akil Prabhu A**, Full-Stack .NET Developer
 (ASP.NET Core · C# · SQL Server · REST APIs · AI-assisted development).
 
 Live: **https://akil1502.github.io/**
